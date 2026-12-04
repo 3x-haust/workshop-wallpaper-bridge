@@ -113,6 +113,16 @@ final class WallpaperPlayer {
         sessions.applySettings()
     }
 
+    /// Raises current and future wallpaper windows over desktop icons and widgets.
+    func setCoversDesktopItems(_ covers: Bool) {
+        sessions.coversDesktopItems = covers
+        sessions.applySettings()
+    }
+
+    var drawnDisplayIDs: Set<String> {
+        Set(sessions.windows.keys).union(sessions.pendingDisplayIDs)
+    }
+
     /// Applies mute/volume without recreating windows or restarting playback.
     func setAudioSettings(enabled: Bool, volume: Double) {
         sessions.setAudioSettings(enabled: enabled, volume: volume)
@@ -364,6 +374,7 @@ enum WallpaperScreenFrames {
 @MainActor
 final class DesktopWallpaperWindow: NSWindow {
     private var interactionEnabled = false
+    private var coversDesktopItems = false
     override var canBecomeKey: Bool { interactionEnabled }
     override var canBecomeMain: Bool { false }
 
@@ -371,10 +382,17 @@ final class DesktopWallpaperWindow: NSWindow {
         interactionEnabled = enabled
         ignoresMouseEvents = !enabled
         acceptsMouseMovedEvents = enabled
-        level = enabled
-            ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-            : WallpaperWindowLevel.desktopWallpaper
+        updateLevel()
         if !enabled, isKeyWindow { resignKey() }
+    }
+
+    func setCoversDesktopItems(_ covers: Bool) {
+        coversDesktopItems = covers
+        updateLevel()
+    }
+
+    private func updateLevel() {
+        level = WallpaperWindowLevel.level(interactive: interactionEnabled, coversDesktopItems: coversDesktopItems)
     }
 }
 
@@ -470,6 +488,10 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
     func setInteractionEnabled(_ enabled: Bool) {
         let interactive = enabled && WallpaperInteraction.supports(content)
         window.setInteractionEnabled(interactive)
+    }
+
+    func setCoversDesktopItems(_ covers: Bool) {
+        window.setCoversDesktopItems(covers)
     }
 
     func setAudio(enabled: Bool, volume: Double) {

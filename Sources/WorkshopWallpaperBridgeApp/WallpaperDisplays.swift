@@ -46,6 +46,7 @@ protocol DisplayWallpaperWindow: AnyObject {
     func setSuspended(_ suspended: Bool)
     func setDisplayMode(_ mode: WallpaperDisplayMode)
     func setInteractionEnabled(_ enabled: Bool)
+    func setCoversDesktopItems(_ covers: Bool)
     func setAudio(enabled: Bool, volume: Double)
     func reassertDesktopOrder()
 }
@@ -54,6 +55,7 @@ typealias WallpaperWindowControlling = DisplayWallpaperWindow
 
 extension DisplayWallpaperWindow {
     func updateDisplay(_ display: WallpaperDisplay) {}
+    func setCoversDesktopItems(_ covers: Bool) {}
 }
 
 @MainActor
@@ -96,6 +98,7 @@ final class DisplayPlaybackSessions {
     private(set) var sleeping = false
     private(set) var coveredIDs: Set<String> = []
     var interactionEnabled = false
+    var coversDesktopItems = false
     var audioEnabled = false
     var audioVolume = 0.5
     private(set) var autoPauseWhenCovered = true
@@ -291,12 +294,14 @@ final class DisplayPlaybackSessions {
     func applySettings() {
         for window in windows.values {
             window.setInteractionEnabled(interactionEnabled)
+            window.setCoversDesktopItems(coversDesktopItems)
             window.setAudio(enabled: audioEnabled, volume: audioVolume)
         }
     }
 
     private func configure(_ window: any DisplayWallpaperWindow, id: String) {
         window.setInteractionEnabled(interactionEnabled)
+        window.setCoversDesktopItems(coversDesktopItems)
         window.setAudio(enabled: audioEnabled, volume: audioVolume)
         window.setSuspended(sleeping || coveredIDs.contains(id))
         window.show()
