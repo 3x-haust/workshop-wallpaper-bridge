@@ -16,6 +16,7 @@ struct StatusMenu: View {
         Button(model.L("displays.stop")) { model.stopSelectedPlayback() }
         Divider()
         Toggle(model.L("settings.interaction.toggle"), isOn: $model.wallpaperInteractionEnabled)
+        Toggle(model.L("settings.hideDesktopItems.toggle"), isOn: $model.hideDesktopItems)
         Toggle(model.L("settings.openAtLogin"), isOn: $model.launchAtLogin)
         Toggle(model.L("menu.autoPause"), isOn: $model.autoPauseWhenCovered)
         Toggle(model.L("settings.animateScreenSaver"), isOn: $model.lockScreenAnimationEnabled)

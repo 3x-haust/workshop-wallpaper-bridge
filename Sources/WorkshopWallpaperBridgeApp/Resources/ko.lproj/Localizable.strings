@@ -361,6 +361,8 @@
 
 "settings.interaction.toggle" = "월페이퍼 직접 조작";
 "settings.interaction.help" = "씬·웹 월페이퍼를 클릭하고 드래그합니다. 바탕화면 아이콘은 잠시 가려지며, 메뉴바에서 끄면 다시 사용할 수 있습니다.";
+"settings.hideDesktopItems.toggle" = "바탕화면 아이콘과 위젯 가리기";
+"settings.hideDesktopItems.help" = "재생 중인 월페이퍼가 바탕화면 아이콘과 위젯을 덮습니다. 이 옵션을 끄거나 월페이퍼를 멈추거나 앱을 종료하면 다시 보입니다. 가려진 항목도 클릭에는 반응합니다. 시스템 배경화면으로 재생 중이면 앱이 그 위에 한 번 더 그리므로 전력을 더 사용합니다.";
 "settings.audioReactive.toggle" = "시스템 소리에 반응";
 "settings.audioReactive.permission" = "소리에 반응하려면 화면 및 시스템 오디오 녹음을 허용해 주세요.";
 "settings.audioReactive.authorize" = "권한 허용…";

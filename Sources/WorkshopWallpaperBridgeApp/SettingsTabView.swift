@@ -55,6 +55,9 @@ struct SettingsTabView: View {
             Toggle(model.L("settings.interaction.toggle"), isOn: $model.wallpaperInteractionEnabled)
             caption(model.L("settings.interaction.help"))
             Divider().overlay(BrowserPalette.border)
+            Toggle(model.L("settings.hideDesktopItems.toggle"), isOn: $model.hideDesktopItems)
+            caption(model.L("settings.hideDesktopItems.help"))
+            Divider().overlay(BrowserPalette.border)
             Toggle(model.L("settings.openAtLogin"), isOn: $model.launchAtLogin)
         }
     }

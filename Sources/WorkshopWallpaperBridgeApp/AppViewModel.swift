@@ -59,6 +59,9 @@ protocol WallpaperPlaying: AnyObject {
     func setDisplayMode(_ mode: WallpaperDisplayMode)
     func setAutoPauseWhenCovered(_ enabled: Bool)
     func setInteractionEnabled(_ enabled: Bool)
+    func setCoversDesktopItems(_ covers: Bool)
+    /// Displays with an app wallpaper window, shown or being prepared.
+    var drawnDisplayIDs: Set<String> { get }
     func setPlaybackStatusHandler(_ handler: @escaping (WallpaperPlaybackEvent) -> Void)
     func cancelPendingPlayback()
     func cancelPendingPlayback(on displayIDs: Set<String>)
@@ -69,6 +72,8 @@ protocol WallpaperPlaying: AnyObject {
 
 extension WallpaperPlaying {
     func setInteractionEnabled(_ enabled: Bool) {}
+    func setCoversDesktopItems(_ covers: Bool) {}
+    var drawnDisplayIDs: Set<String> { [] }
     func setAudioSettings(enabled: Bool, volume: Double) {}
     func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?) throws {
@@ -177,6 +182,15 @@ final class AppViewModel: ObservableObject {
             userDefaults.set(wallpaperInteractionEnabled, forKey: PreferenceKey.wallpaperInteractionEnabled)
         }
     }
+    /// The playing wallpaper covers desktop icons and widgets. Only window levels change,
+    /// so quitting the app always brings them back.
+    @Published var hideDesktopItems = false {
+        didSet {
+            wallpaperPlayer.setCoversDesktopItems(hideDesktopItems)
+            userDefaults.set(hideDesktopItems, forKey: PreferenceKey.hideDesktopItems)
+            if hideDesktopItems != oldValue, systemWallpaperEnabled { scheduleSystemWallpaperSync() }
+        }
+    }
     @Published var preferLiveScenes = true {
         didSet {
             SceneWallpaperContentFactory.prefersLivePlayback = preferLiveScenes
@@ -225,7 +239,7 @@ final class AppViewModel: ObservableObject {
             scheduleSystemWallpaperSync()
         }
     }
-    /// Displays the extension draws now; the app draws no window there.
+    /// Displays the extension draws now; the app draws there too only while hiding desktop items.
     @Published private(set) var systemWallpaperDisplays: Set<String> = []
     @Published var automaticallyCheckForUpdates = true {
         didSet {
@@ -1102,6 +1116,7 @@ extension AppViewModel {
         }
         preferLiveScenes = userDefaults.object(forKey: PreferenceKey.preferLiveScenes) as? Bool ?? true
         wallpaperInteractionEnabled = userDefaults.bool(forKey: PreferenceKey.wallpaperInteractionEnabled)
+        hideDesktopItems = userDefaults.bool(forKey: PreferenceKey.hideDesktopItems)
         audioReactiveEnabled = userDefaults.bool(forKey: PreferenceKey.audioReactiveEnabled)
         mediaIntegrationEnabled = userDefaults.bool(forKey: PreferenceKey.mediaIntegrationEnabled)
         if userDefaults.object(forKey: PreferenceKey.wallpaperAudioEnabled) != nil {
@@ -1558,6 +1573,7 @@ private enum PreferenceKey {
     static let mediaIntegrationEnabled = "mediaIntegrationEnabled"
     static let preferLiveScenes = "preferLiveScenes"
     static let wallpaperInteractionEnabled = "wallpaperInteractionEnabled"
+    static let hideDesktopItems = "hideDesktopItems"
     static let wallpaperAudioEnabled = "wallpaperAudioEnabled"
     static let wallpaperAudioVolume = "wallpaperAudioVolume"
     static let language = "language"
@@ -1625,8 +1641,13 @@ extension AppViewModel {
             let served = try await systemWallpaperMode.apply(playing)
             let released = systemWallpaperDisplays.subtracting(served)
             systemWallpaperDisplays = served
-            wallpaperPlayer.stop(on: served)
-            resumeOwnWallpaper(on: released)
+            if hideDesktopItems {
+                // The extension draws below the icons, so the app keeps its windows on top.
+                resumeOwnWallpaper(on: released.union(served))
+            } else {
+                wallpaperPlayer.stop(on: served)
+                resumeOwnWallpaper(on: released)
+            }
             if !served.isEmpty, served.count < playing.count {
                 status = L("settings.systemWallpaper.partial")
             }
@@ -1639,7 +1660,7 @@ extension AppViewModel {
     }
 
     private func resumeOwnWallpaper(on displayIDs: Set<String>) {
-        for id in displayIDs {
+        for id in displayIDs.subtracting(wallpaperPlayer.drawnDisplayIDs) {
             guard let assignment = displayAssignments[id], assignment.isPlaying,
                   let asset = libraryAssets.first(where: { $0.id == assignment.assetID }) else { continue }
             try? applyWallpaper(asset, on: [id], remember: false)

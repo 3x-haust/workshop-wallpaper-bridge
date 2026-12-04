@@ -331,6 +331,23 @@ final class WallpaperReplacementTests: XCTestCase {
         XCTAssertTrue(harness.windows.allSatisfy { $0.interactionEnabled })
     }
 
+    func testCoveringDesktopItemsAppliesToShownAndLaterWindowsUntilTurnedOff() throws {
+        let harness = Harness()
+        let player = harness.player()
+        defer { player.stop() }
+        try player.play(asset: asset("first"), autoPauseWhenCovered: false)
+
+        player.setCoversDesktopItems(true)
+        XCTAssertTrue(harness.windows.allSatisfy { $0.coversDesktopItems })
+        XCTAssertEqual(player.drawnDisplayIDs, ["screen-0", "screen-1"])
+
+        try player.play(asset: asset("second"), autoPauseWhenCovered: false)
+        XCTAssertEqual(harness.windows.suffix(2).map(\.coversDesktopItems), [true, true])
+
+        player.setCoversDesktopItems(false)
+        XCTAssertEqual(harness.windows.suffix(2).map(\.coversDesktopItems), [false, false])
+    }
+
     func testApplyingAnotherDisplayDoesNotCancelPendingReadiness() throws {
         let harness = Harness()
         let player = harness.player()
@@ -503,6 +520,7 @@ private final class FakeWindow: WallpaperWindowControlling {
     var closeCount = 0
     var showCount = 0
     var interactionEnabled = false
+    var coversDesktopItems = false
     var displayMode: WallpaperDisplayMode?
     var audioVolume: Double?
     var audioEnabled: Bool?
@@ -526,5 +544,6 @@ private final class FakeWindow: WallpaperWindowControlling {
     func setSuspended(_ suspended: Bool) {}
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) { self.displayMode = displayMode }
     func setInteractionEnabled(_ enabled: Bool) { interactionEnabled = enabled }
+    func setCoversDesktopItems(_ covers: Bool) { coversDesktopItems = covers }
     func setAudio(enabled: Bool, volume: Double) { audioEnabled = enabled; audioVolume = volume }
 }

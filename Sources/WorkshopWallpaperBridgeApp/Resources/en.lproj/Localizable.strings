@@ -361,6 +361,8 @@
 
 "settings.interaction.toggle" = "Interact with wallpaper";
 "settings.interaction.help" = "Click and drag scene or web wallpapers. This temporarily covers desktop icons; turn it off in the menu bar to use them again.";
+"settings.hideDesktopItems.toggle" = "Hide desktop icons and widgets";
+"settings.hideDesktopItems.help" = "The playing wallpaper covers desktop icons and widgets. They come back when you turn this off, stop the wallpaper or quit the app. Hidden items still respond to clicks. With Play as the system wallpaper, the app also draws the wallpaper on top, which uses more power.";
 "settings.audioReactive.toggle" = "React to system audio";
 "settings.audioReactive.permission" = "Allow screen and system audio recording to react to sound.";
 "settings.audioReactive.authorize" = "Allow access…";

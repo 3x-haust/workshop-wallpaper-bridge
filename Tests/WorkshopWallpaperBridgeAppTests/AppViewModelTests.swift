@@ -26,6 +26,27 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertFalse(player.interactionEnabled)
     }
 
+    func testHidingDesktopItemsReachesPlayerAndIsRememberedAcrossLaunches() throws {
+        let defaults = try makeUserDefaults()
+        let root = try makeTempDirectory()
+        let player = InteractionTestPlayer()
+        let model = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
+        XCTAssertFalse(model.hideDesktopItems)
+        XCTAssertFalse(player.coversDesktopItems)
+
+        model.hideDesktopItems = true
+        XCTAssertTrue(player.coversDesktopItems)
+        let restoredPlayer = InteractionTestPlayer()
+        let restored = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:restoredPlayer,userDefaults:defaults)
+        XCTAssertTrue(restored.hideDesktopItems)
+        XCTAssertTrue(restoredPlayer.coversDesktopItems)
+
+        restored.hideDesktopItems = false
+        XCTAssertFalse(restoredPlayer.coversDesktopItems)
+        let disabled = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:InteractionTestPlayer(),userDefaults:defaults)
+        XCTAssertFalse(disabled.hideDesktopItems)
+    }
+
     func testImportSelectedImportsMultipleScannedAssets() async throws {
         // Given
         let sourceRoot = try makeTempDirectory()
@@ -1075,9 +1096,11 @@ private final class MockUpdateURLOpener: UpdateURLOpening {
 @MainActor
 private final class InteractionTestPlayer: WallpaperPlaying {
     var interactionEnabled=false
+    var coversDesktopItems=false
     var playedID: String?
     func play(asset:WallpaperAsset,autoPauseWhenCovered:Bool,displayMode:WallpaperDisplayMode,audioEnabled:Bool?,audioVolume:Double?) throws { playedID=asset.id }
     func setInteractionEnabled(_ enabled:Bool) { interactionEnabled=enabled }
+    func setCoversDesktopItems(_ covers:Bool) { coversDesktopItems=covers }
     func stop() {}
     func setDisplayMode(_ mode:WallpaperDisplayMode) {}
     func setAutoPauseWhenCovered(_ enabled:Bool) {}
