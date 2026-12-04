@@ -361,6 +361,8 @@
 
 "settings.interaction.toggle" = "与壁纸交互";
 "settings.interaction.help" = "点击并拖动场景或网页壁纸。这会暂时盖住桌面图标；在菜单栏关闭交互后即可再次使用图标。";
+"settings.hideDesktopItems.toggle" = "隐藏桌面图标和小组件";
+"settings.hideDesktopItems.help" = "正在播放的壁纸会盖住桌面图标和小组件。关闭此选项、停止壁纸或退出应用后它们会重新显示。被盖住的项目仍会响应点击。以系统壁纸播放时，应用会在其上再绘制一层壁纸，耗电更多。";
 "settings.audioReactive.toggle" = "响应系统音频";
 "settings.audioReactive.permission" = "要让壁纸响应声音，请允许录制屏幕和系统音频。";
 "settings.audioReactive.authorize" = "允许访问…";
