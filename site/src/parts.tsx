@@ -56,7 +56,6 @@ export function Clip({ src, poster, label, className }: { src: string; poster: s
 export function Display({ src, poster, label, children }: { src: string; poster: string; label: string; children?: ReactNode }) {
   return (
     <Screen>
-      <img className="ambient" src={poster} alt="" aria-hidden="true" />
       <div className="bezel">
         <Clip className="glass" src={src} poster={poster} label={label} />
       </div>
@@ -70,17 +69,6 @@ const Screen = styled.figure`
   margin: 0;
   isolation: isolate;
 
-  .ambient {
-    position: absolute;
-    inset: 6% 4% -2%;
-    width: 92%;
-    height: 96%;
-    object-fit: cover;
-    filter: blur(70px) saturate(1.5);
-    opacity: var(--glow);
-    z-index: -1;
-    transform: translateZ(0);
-  }
   .bezel {
     padding: clamp(6px, 0.9vw, 12px);
     border-radius: clamp(14px, 2vw, 26px);
@@ -238,7 +226,7 @@ export function RenderProgress() {
     <Progress ref={ref}>
       <div className="row">
         <span className="dot" data-done={done ? "" : undefined} />
-        <span className="label">{done ? L("캐시에 저장됨 · 다음부터 바로 재생", "Cached · plays instantly next time") : `Rendering scene to video… ${pct}%`}</span>
+        <span className="label">{done ? L("다 됐어요. 다음부터 바로 틀어요.", "Done. Next time it starts right away.") : `Rendering scene to video… ${pct}%`}</span>
       </div>
       <div className="track">
         <div className="fill" style={{ width: `${pct}%` }} />
@@ -268,7 +256,7 @@ export function LoopBar() {
   const L = useL();
   const reduce = useReducedMotion();
   return (
-    <Loop aria-label={L("20초 반복 영상, 끝 1.2초가 처음 1.2초로 겹쳐 넘어가요", "A 20-second loop whose last 1.2 seconds crossfade into its first 1.2 seconds")} role="img">
+    <Loop aria-label={L("20초짜리 영상이에요. 끝 1.2초가 처음 1.2초에 겹쳐서 이어져요.", "A 20-second video. Its last 1.2 seconds blend into its first.")} role="img">
       <div className="strip">
         <span className="fade a" />
         <span className="fade b" />
@@ -288,7 +276,7 @@ export function LoopBar() {
       </div>
       <div className="legend" aria-hidden="true">
         <span>
-          <i /> {L("겹쳐 넘어가는 1.2초", "1.2 s crossfade")}
+          <i /> {L("겹쳐서 잇는 1.2초", "1.2 s blended")}
         </span>
         <span className="loop">↺ {L("다시 처음으로", "back to start")}</span>
       </div>
@@ -306,9 +294,10 @@ const Loop = styled.div`
       var(--sunk);
     overflow: hidden;
   }
-  .fade { position: absolute; top: 0; bottom: 0; width: 6%; opacity: 0.85; }
-  .fade.a { left: 0; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 10%, transparent)); }
-  .fade.b { right: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), var(--accent)); }
+  .fade { position: absolute; top: 0; bottom: 0; width: 6%; }
+  .fade { background: var(--accent); opacity: 0.7; }
+  .fade.a { left: 0; }
+  .fade.b { right: 0; }
   .head { position: absolute; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--ink); }
   .ticks { display: flex; justify-content: space-between; margin-top: 8px; font: 12px var(--mono); color: var(--ink-3); }
   .legend { display: flex; justify-content: space-between; margin-top: 14px; font-size: 13.5px; color: var(--ink-2); }

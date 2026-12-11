@@ -39,7 +39,6 @@ const jobs = [
     630,
     1,
     `<body style="background:#0a0c0f;color:#eff1f4;position:relative;overflow:hidden">
-      <img src="${poster}" style="position:absolute;left:520px;top:110px;width:820px;filter:blur(80px) saturate(1.5);opacity:.55">
       <div style="position:absolute;left:560px;top:92px;width:760px;padding:12px;border-radius:24px;background:#050608;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .1),0 40px 90px -30px #000">
         <img src="${poster}" style="display:block;width:100%;border-radius:13px">
       </div>
@@ -49,8 +48,8 @@ const jobs = [
           <b style="font-size:24px;letter-spacing:-0.01em;line-height:1.15">Workshop<br>Wallpaper Bridge</b>
         </div>
         <div>
-          <p style="font-size:54px;font-weight:700;letter-spacing:-0.04em;line-height:1.18">윈도우에서 쓰던<br>배경화면,<br>이제 맥에서.</p>
-          <p style="margin-top:22px;font-size:22px;color:#9ca3ae">무료 오픈소스 · macOS 메뉴바 앱</p>
+          <p style="font-size:54px;font-weight:700;letter-spacing:-0.04em;line-height:1.18">맥으로 옮겨도<br>배경화면은<br>그대로예요.</p>
+          <p style="margin-top:22px;font-size:22px;color:#9ca3ae">Wallpaper Engine 배경화면을 맥에서 틀어 주는 무료 앱이에요.</p>
         </div>
       </div>
     </body>`,

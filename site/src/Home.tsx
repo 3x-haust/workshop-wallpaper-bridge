@@ -66,21 +66,27 @@ export function WallpaperHome() {
           <motion.h1 {...motionPresets.enter(1)}>
             {L(
               <>
-                윈도우에서 쓰던 배경화면,
+                맥으로 옮겨도
                 <br />
-                이제 맥 바탕화면에서.
+                배경화면은 그대로예요.
               </>,
               <>
-                Your Wallpaper Engine wallpapers,
+                Your wallpapers
                 <br />
-                now on your Mac desktop.
+                come with you to the Mac.
               </>,
             )}
           </motion.h1>
+          <motion.p className="what" {...motionPresets.enter(2)}>
+            {L(
+              "Workshop Wallpaper Bridge는 Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 앱이에요.",
+              "Workshop Wallpaper Bridge is a free Mac app that plays Wallpaper Engine wallpapers on your desktop.",
+            )}
+          </motion.p>
           <motion.p className="lede" {...motionPresets.enter(2)}>
             {L(
-              "윈도우 PC에서 창작마당 폴더를 복사해 오면 돼요. 영상, 웹, 씬 배경화면을 맥 바탕화면에서 움직이게 틀어 줘요.",
-              "Copy your Workshop folder over from your Windows PC. Video, web and scene wallpapers play, moving, on your Mac desktop.",
+              "윈도우 PC에서 431960 폴더를 복사해 와요. Scan을 누르고 하나 고르면, 맥 바탕화면에서 바로 움직여요.",
+              "Copy the 431960 folder from your Windows PC. Hit Scan, pick one, and it starts moving on your desktop.",
             )}
           </motion.p>
           <motion.div className="cta" {...motionPresets.enter(3)}>
@@ -95,22 +101,22 @@ export function WallpaperHome() {
             </a>
           </motion.div>
           <motion.p className="fine" {...motionPresets.enter(4)}>
-            {L("메뉴바 앱이에요. Dock에는 안 떠요.", "It lives in the menu bar, not the Dock.")}
+            {L("Dock에는 안 뜨고 메뉴바에만 있어요.", "It sits in the menu bar, not the Dock.")}
           </motion.p>
 
           <motion.div className="stage" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-            <Display src={desktop} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 배경화면", "A wallpaper moving on the Mac desktop")} />
+            <Display src={desktop} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면", "A Wallpaper Engine wallpaper moving on a Mac desktop")} />
           </motion.div>
         </section>
 
         <section className="block" id="how">
           <motion.div className="head" {...motionPresets.rise}>
             <p className="eyebrow">{L("쓰는 법", "How it works")}</p>
-            <h2>{L("폴더 두 개만 가져오면 돼요.", "Bring over two folders. That's it.")}</h2>
+            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That's the setup.")}</h2>
             <p className="sub">
               {L(
-                "원본 폴더는 건드리지 않아요. 맥 안의 내 라이브러리로 복사해서 틀어요.",
-                "Your copied folder is never changed. Items are copied into a private library on your Mac.",
+                "복사해 온 폴더는 그대로 둬요. 앱은 맥 안에 사본을 따로 만들어서 틀어요.",
+                "The folder you copied stays as it is. The app keeps its own copy on your Mac and plays that.",
               )}
             </p>
           </motion.div>
@@ -118,26 +124,26 @@ export function WallpaperHome() {
           <ol className="steps">
             <motion.li className="step" {...motionPresets.item(0)}>
               <span className="n">1</span>
-              <h3>{L("윈도우에서 복사", "Copy from Windows")}</h3>
-              <p>{L("스팀 폴더에서 두 개를 맥으로 옮겨요.", "Move two folders from Steam to your Mac.")}</p>
+              <h3>{L("윈도우에서 복사해요", "Copy from Windows")}</h3>
+              <p>{L("스팀 폴더 안에 있는 두 개를 맥으로 옮겨요.", "Two folders inside Steam go to your Mac.")}</p>
               <div className="paths">
                 <div className="path">
                   <span className="tag">{L("배경화면", "Wallpapers")}</span>
                   <code>steamapps/<wbr />workshop/<wbr />content/<wbr />431960</code>
                 </div>
                 <div className="path">
-                  <span className="tag">{L("엔진 에셋 · 씬용", "Engine assets · scenes")}</span>
+                  <span className="tag">{L("씬 배경화면을 쓸 때만", "Only for scene wallpapers")}</span>
                   <code>steamapps/<wbr />common/<wbr />wallpaper_engine/<wbr />assets</code>
                 </div>
               </div>
             </motion.li>
             <motion.li className="step" {...motionPresets.item(1)}>
               <span className="n">2</span>
-              <h3>{L("스캔하고 가져오기", "Scan and import")}</h3>
+              <h3>{L("Scan을 눌러요", "Hit Scan")}</h3>
               <p>
                 {L(
-                  "내 배경화면에서 431960 폴더를 골라 스캔하고, 원하는 걸 가져와요. 씬을 쓰려면 설정에서 assets 폴더를 골라요.",
-                  "In My Wallpapers, pick the 431960 folder, scan, and import what you want. For scenes, choose the assets folder in Settings.",
+                  "내 배경화면에서 431960 폴더를 고르고 Scan을 눌러요. 쓰고 싶은 걸 골라 Import Selected를 누르면 끝이에요.",
+                  "In My Wallpapers, choose the 431960 folder and hit Scan. Tick the ones you want and click Import Selected.",
                 )}
               </p>
               <div className="flow" aria-hidden="true">
@@ -150,11 +156,11 @@ export function WallpaperHome() {
             </motion.li>
             <motion.li className="step" {...motionPresets.item(2)}>
               <span className="n">3</span>
-              <h3>{L("고르면 바로 바탕화면에", "Pick one, it's on your desktop")}</h3>
+              <h3>{L("누르면 바로 바탕화면이에요", "Click one, it's your desktop")}</h3>
               <p>
                 {L(
-                  "씬은 처음 한 번만 영상으로 렌더링해요. 그다음부터는 바로 틀어요.",
-                  "A scene renders to video once, the first time. After that it starts instantly.",
+                  "씬은 처음 틀 때만 영상으로 만드느라 조금 기다려요. 다음부터는 바로 나와요.",
+                  "A scene takes a moment the first time while it's turned into video. After that it starts right away.",
                 )}
               </p>
               <RenderProgress />
@@ -165,7 +171,7 @@ export function WallpaperHome() {
         <section className="block" id="formats">
           <motion.div className="head" {...motionPresets.rise}>
             <p className="eyebrow">{L("되는 것", "What plays")}</p>
-            <h2>{L("영상부터 씬까지, 형식마다 맞는 방법으로 틀어요.", "From video to scenes, each format gets the right player.")}</h2>
+            <h2>{L("영상도, 웹도, 씬도 틀 수 있어요.", "It plays video, web, image and scene wallpapers.")}</h2>
           </motion.div>
 
           <motion.ul className="formats" {...motionPresets.rise}>
@@ -175,8 +181,8 @@ export function WallpaperHome() {
                 <code>.mov</code>
                 <code>.m4v</code>
               </div>
-              <p>{L("바로 재생해요. HEVC hev1 영상은 맥에서 돌도록 손실 없이 다시 포장해요.", "Plays directly. HEVC hev1 files are losslessly repackaged so macOS can play them.")}</p>
-              <span className="res">{L("바로 재생", "Plays directly")}</span>
+              <p>{L("그냥 틀어요. HEVC hev1 영상은 화질은 그대로 두고 맥이 읽을 수 있게 바꿔 둬요.", "They just play. HEVC hev1 files get rewrapped for macOS without losing quality.")}</p>
+              <span className="res">{L("바로 틀어요", "Plays as is")}</span>
             </li>
             <li>
               <div className="exts">
@@ -184,15 +190,15 @@ export function WallpaperHome() {
                 <code>.mkv</code>
                 <code>.avi</code>
               </div>
-              <p>{L("맥 안에서 ffmpeg로 변환한 다음 틀어요.", "Converted on your Mac with ffmpeg, then played.")}</p>
-              <span className="res">{L("변환 후 재생", "Converted first")}</span>
+              <p>{L("맥 안에서 ffmpeg로 바꾼 다음 틀어요.", "ffmpeg converts them on your Mac first.")}</p>
+              <span className="res">{L("바꿔서 틀어요", "Converted first")}</span>
             </li>
             <li>
               <div className="exts">
                 <code>index.html</code>
               </div>
-              <p>{L("웹 배경화면은 마우스로 만질 수 있어요. WebGL도 돌아가요.", "Web wallpapers respond to your mouse, WebGL included.")}</p>
-              <span className="res">{L("조작 가능", "Interactive")}</span>
+              <p>{L("마우스로 만질 수 있어요. WebGL도 돌아가요.", "They react to your mouse. WebGL works too.")}</p>
+              <span className="res">{L("만질 수 있어요", "Clickable")}</span>
             </li>
             <li>
               <div className="exts">
@@ -201,8 +207,8 @@ export function WallpaperHome() {
                 <code>.gif</code>
                 <code>.heic</code>
               </div>
-              <p>{L("바탕화면 레이어에 정지 화면으로 띄워요.", "Shown as a still layer on the desktop.")}</p>
-              <span className="res">{L("정지 화면", "Still")}</span>
+              <p>{L("움직이지 않는 그림으로 바탕화면에 띄워요.", "Shown as a still picture on the desktop.")}</p>
+              <span className="res">{L("그림으로 띄워요", "Still")}</span>
             </li>
             <li>
               <div className="exts">
@@ -210,27 +216,27 @@ export function WallpaperHome() {
               </div>
               <p>
                 {L(
-                  "단순한 씬은 스크립트까지 실시간으로 돌려요. 복잡한 씬은 영상으로 만들어서 틀어요.",
+                  "간단한 씬은 시계 같은 스크립트까지 그 자리에서 돌려요. 복잡한 씬은 영상으로 만들어서 틀어요.",
                   "Simple scenes run their scripts live. Complex scenes are rendered to video and played.",
                 )}
               </p>
-              <span className="res">{L("실시간 또는 영상", "Live or video")}</span>
+              <span className="res">{L("씬마다 달라요", "Depends on the scene")}</span>
             </li>
           </motion.ul>
 
           <div className="split">
             <motion.div className="split-text" {...motionPresets.rise}>
-              <h3>{L("씬은 20초짜리 영상으로 한 번 만들어 둬요.", "Scenes become a 20-second loop, once.")}</h3>
+              <h3>{L("씬이 다시 처음으로 돌아가도 티가 안 나요.", "You won't see where a scene loops.")}</h3>
               <p>
                 {L(
-                  "끝 1.2초를 처음 1.2초에 겹쳐서 이어요. 그래서 반복될 때 끊기는 자리가 안 보여요. 만든 영상은 캐시에 남고, scene.pkg가 바뀌면 다시 만들어요.",
-                  "The last 1.2 seconds crossfade into the first 1.2, so you don't see the seam when it repeats. The video stays cached and is rebuilt when scene.pkg changes.",
+                  "처음 틀 때 20초짜리 영상으로 만들어 두는데, 끝 1.2초를 처음 1.2초에 겹쳐서 이어요. 만든 영상은 저장해 두고, scene.pkg가 바뀌면 새로 만들어요.",
+                  "The first time, a scene becomes a 20-second video whose last 1.2 seconds blend into its first. It's saved, and made again only if scene.pkg changes.",
                 )}
               </p>
               <p className="note">
                 {L(
-                  "윈도우 엔진과 완전히 똑같지는 않아요. 파티클이나 셰이더가 많은 씬은 다르게 보일 수 있어요.",
-                  "It is not the Windows engine. Scenes with heavy particles or shaders can look different.",
+                  "윈도우 Wallpaper Engine과 똑같지는 않아요. 파티클이나 셰이더 효과가 많은 씬은 다르게 보일 수 있어요.",
+                  "It isn't the Windows app. Scenes heavy on particles or shader effects can look different.",
                 )}
               </p>
             </motion.div>
@@ -244,16 +250,16 @@ export function WallpaperHome() {
           <div className="touch-in">
             <motion.div className="touch-text" {...motionPresets.rise}>
               <p className="eyebrow">{L("재생 및 조작", "Play & Interact")}</p>
-              <h2>{L("바탕화면을 만질 수 있어요.", "You can touch your desktop.")}</h2>
+              <h2>{L("바탕화면을 마우스로 만질 수 있어요.", "You can click your wallpaper.")}</h2>
               <p className="sub">
                 {L(
-                  "웹과 씬 배경화면에 마우스와 키보드가 닿아요. 큐브를 드래그하면 시점이 돌고, 누르면 면이 돌아가요. 바탕화면 아이콘을 쓰고 싶을 땐 메뉴바에서 끄면 돼요.",
-                  "Mouse and keyboard reach web and scene wallpapers. Drag the cube to turn the view, click to turn a face. Want your desktop icons back? Turn it off in the menu bar.",
+                  "큐브를 끌면 시점이 돌고, 누르면 면이 돌아가요. 웹이랑 씬 배경화면에서 돼요. 바탕화면 아이콘을 눌러야 할 땐 메뉴바에서 끄면 돼요.",
+                  "Drag the cube to turn it, click to turn a face. This works on web and scene wallpapers. When you need your desktop icons, switch it off in the menu bar.",
                 )}
               </p>
             </motion.div>
             <motion.div className="touch-visual" {...motionPresets.rise}>
-              <Clip className="cube" src={cube} poster={cubePoster} label={L("바탕화면에서 돌리는 큐브 웹 배경화면", "A cube web wallpaper being turned on the desktop")} />
+              <Clip className="cube" src={cube} poster={cubePoster} label={L("바탕화면에서 마우스로 돌리는 큐브 배경화면", "A cube wallpaper turned with the mouse on the desktop")} />
             </motion.div>
           </div>
         </section>
@@ -263,34 +269,34 @@ export function WallpaperHome() {
             <div className="menu-copy">
               <motion.div {...motionPresets.rise}>
                 <p className="eyebrow">{L("메뉴바", "Menu bar")}</p>
-                <h2>{L("자주 쓰는 건 메뉴바에 다 있어요.", "Everything you reach for is in the menu bar.")}</h2>
+                <h2>{L("설정 창 안 열고 메뉴바에서 바꿔요.", "Change it from the menu bar, no window needed.")}</h2>
               </motion.div>
               <ul className="feats">
                 {[
                   [
-                    ["화면마다 따로", "One per display"],
+                    ["모니터마다 따로", "One per monitor"],
                     [
-                      "모니터마다 다른 배경을 틀 수 있어요. Fit, Fill, Stretch도 화면마다 기억해요.",
-                      "Give each monitor its own wallpaper. Fit, Fill and Stretch are remembered per display.",
+                      "모니터마다 다른 배경화면을 틀어요. Fit, Fill, Stretch도 모니터마다 기억해요.",
+                      "Each monitor gets its own wallpaper, and keeps its own Fit, Fill or Stretch.",
                     ],
                   ],
                   [
-                    ["순환 재생", "Rotation"],
-                    ["라이브러리를 30초에서 1시간 간격으로 돌려요. 무작위로도 돼요.", "Cycle your library every 30 seconds to 1 hour, in order or shuffled."],
+                    ["돌아가며 틀기", "Take turns"],
+                    ["30초에서 1시간마다 다음 배경화면으로 넘어가요. 섞어서 틀 수도 있어요.", "Move to the next wallpaper every 30 seconds up to every hour, in order or shuffled."],
                   ],
                   [
                     ["화면 보호기", "Screen saver"],
-                    ["영상 배경화면이 화면 보호기에서도 움직여요.", "Video wallpapers keep moving in the screen saver too."],
+                    ["화면 보호기에서도 영상 배경화면이 움직여요.", "Video wallpapers keep moving in the screen saver."],
                   ],
                   [
-                    ["가려지면 멈춤", "Pause when covered"],
-                    ["켜 두면 다른 앱이 덮을 때 알아서 멈춰요. 소리는 처음엔 꺼져 있어요.", "Optional: playback pauses while apps cover it. Sound starts off."],
+                    ["가려지면 멈추기", "Pause when covered"],
+                    ["켜 두면 창이 바탕화면을 덮는 동안 멈춰요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover it. Sound starts off."],
                   ],
                   [
-                    ["시스템 배경화면으로", "As the system wallpaper"],
+                    ["위젯 고칠 때도", "While you edit widgets"],
                     [
-                      "macOS 26부터는 위젯을 편집할 때도 배경이 계속 움직여요.",
-                      "On macOS 26 and later, wallpapers keep moving even while you edit widgets.",
+                      "macOS 26부터는 위젯을 고치는 동안에도 배경화면이 계속 움직여요.",
+                      "On macOS 26 and later, the wallpaper keeps moving while you edit widgets.",
                     ],
                   ],
                 ].map(([t, d], i) => (
@@ -311,16 +317,16 @@ export function WallpaperHome() {
           <motion.div className="install" {...motionPresets.rise}>
             <div className="install-text">
               <p className="eyebrow">{L("설치", "Install")}</p>
-              <h2>{L("받고, 옮기고, 한 줄 붙여 넣기.", "Download, drag, paste one line.")}</h2>
+              <h2>{L("받아서 옮기고, 한 줄만 붙여 넣으면 돼요.", "Download it, drag it in, paste one line.")}</h2>
               <ol className="install-steps">
-                <li>{L("DMG를 열어 앱을 응용 프로그램 폴더로 끌어다 놓아요.", "Open the DMG and drag the app into Applications.")}</li>
+                <li>{L("DMG를 열고 앱을 응용 프로그램 폴더로 끌어 놓아요.", "Open the DMG and drag the app into Applications.")}</li>
                 <li>{L("터미널에 아래 한 줄을 붙여 넣어요.", "Paste the line below into Terminal.")}</li>
                 <li>{L("앱을 열면 메뉴바에 아이콘이 생겨요.", "Open the app. Its icon appears in the menu bar.")}</li>
               </ol>
               <p className="why">
                 {L(
-                  "유료 Apple 개발자 계정이 없어서 아직 공증을 못 받았어요. 그래서 이 한 줄이 없으면 macOS가 앱이 손상됐다고 해요. 이 저장소의 공식 Releases에서 받은 DMG에만 쓰세요.",
-                  "The app isn't notarized yet because the project has no paid Apple Developer account, so without this line macOS says the app is damaged. Only use it on a DMG from this repository's official Releases.",
+                  "아직 Apple 공증을 못 받았어요. 유료 개발자 계정이 없어서예요. 이 한 줄을 안 넣으면 macOS가 앱이 손상됐다고 해요. 이 저장소 Releases에서 받은 DMG에만 써 주세요.",
+                  "The app isn't notarized yet, because there's no paid Apple Developer account behind it. Skip this line and macOS says the app is damaged. Only run it on a DMG from this repo's Releases page.",
                 )}
               </p>
             </div>
@@ -356,22 +362,22 @@ export function WallpaperHome() {
               [
                 ["Wallpaper Engine이 있어야 하나요?", "Do I need Wallpaper Engine?"],
                 [
-                  "네. 배경화면과 씬용 엔진 에셋은 내가 가진 윈도우 Wallpaper Engine에서 직접 복사해 와요. 이 앱은 에셋을 내려받거나 같이 배포하지 않아요.",
-                  "Yes. You copy the wallpapers and the engine assets for scenes from your own Windows install. The app never downloads or ships those assets.",
+                  "네. 배경화면과 씬에 쓰는 에셋은 내가 가진 윈도우 Wallpaper Engine에서 복사해 와야 해요. 이 앱은 에셋을 받아 오지도, 같이 나눠 주지도 않아요.",
+                  "Yes. The wallpapers and the scene assets come from your own copy on Windows. The app never downloads or ships them.",
                 ],
               ],
               [
                 ["모든 배경화면이 되나요?", "Does every wallpaper work?"],
                 [
-                  "아니요. 영상, 웹, 이미지는 대부분 돼요. 씬은 지원 범위가 보수적이라 복잡한 효과는 다르게 보이거나 미리보기 이미지로 남을 수 있어요.",
-                  "No. Most video, web and image wallpapers work. Scene support is conservative, so complex effects may look different or stay as the preview image.",
+                  "아니요. 영상, 웹, 그림은 대부분 돼요. 씬은 확실히 되는 것만 지원해서, 효과가 복잡하면 다르게 보이거나 미리보기 그림으로 남을 수 있어요.",
+                  "No. Most video, web and image wallpapers do. Scenes are supported carefully, so complex effects can look different or stay as the preview picture.",
                 ],
               ],
               [
                 ["원본 폴더가 바뀌나요?", "Does it change my original folder?"],
                 [
-                  "안 바뀌어요. 가져온 항목은 ~/Library/Application Support/WorkshopWallpaperBridge 에 따로 복사해 둬요. 지울 때도 이 사본과 캐시만 지워요.",
-                  "No. Imported items are copied to ~/Library/Application Support/WorkshopWallpaperBridge. Removing one deletes only that copy and its caches.",
+                  "안 바뀌어요. 가져온 건 ~/Library/Application Support/WorkshopWallpaperBridge 에 따로 복사해 둬요. 지울 때도 이 사본이랑 만들어 둔 영상만 지워요.",
+                  "No. Imports are copied to ~/Library/Application Support/WorkshopWallpaperBridge. Removing one deletes only that copy and its saved videos.",
                 ],
               ],
               [
@@ -381,15 +387,15 @@ export function WallpaperHome() {
               [
                 ["Steam에서 바로 받을 수는 없나요?", "Can it download from Steam directly?"],
                 [
-                  "Steam 로그인으로 창작마당을 검색하고 받는 기능을 만들고 있어요. 아직 개발 중이라 공개 버전에 들어 있다고 약속하지는 않아요.",
-                  "Signing in with Steam to search and download Workshop items is in development. It is not promised in the public release yet.",
+                  "Steam에 로그인해서 창작마당을 찾고 받는 기능을 만들고 있어요. 아직 공개 버전에 들어간다고 약속하지는 않아요.",
+                  "Signing in to Steam to find and download Workshop items is being built. It isn't promised for the public release yet.",
                 ],
               ],
               [
                 ["공식 앱인가요?", "Is this an official app?"],
                 [
-                  "아니요. Valve, Steam, Wallpaper Engine과 관계없는 개인 오픈소스 프로젝트예요. Wallpaper Engine은 해당 소유자의 상표예요.",
-                  "No. It is an independent open source project, not affiliated with Valve, Steam or Wallpaper Engine. Wallpaper Engine is a trademark of its respective owner.",
+                  "아니요. Valve, Steam, Wallpaper Engine과 관계없는 개인 오픈소스 프로젝트예요. Wallpaper Engine은 그 주인의 상표예요.",
+                  "No. It's an independent open source project with no tie to Valve, Steam or Wallpaper Engine. Wallpaper Engine is a trademark of its owner.",
                 ],
               ],
             ].map(([q, a], i) => (
@@ -416,7 +422,7 @@ export function WallpaperHome() {
             <span>Workshop Wallpaper Bridge</span>
           </Link>
         }
-        line={L("Wallpaper Engine 배경화면을 맥에서 틀어 주는 무료 오픈소스 앱이에요.", "A free, open source app that plays Wallpaper Engine wallpapers on your Mac.")}
+        line={L("Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 오픈소스 앱이에요.", "A free, open source app that plays Wallpaper Engine wallpapers on your Mac desktop.")}
         nav={
           <>
             <a href={RELEASES}>{L("릴리즈", "Releases")}</a>
@@ -486,7 +492,8 @@ const Root = styled.div`
   .meta span { padding: 5px 11px; border-radius: 999px; background: var(--line); color: var(--ink-2); font-size: 13px; font-weight: 500; }
   .hero h1 { font-family: var(--display); font-size: clamp(38px, 6vw, 78px); font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; }
   &[data-lang="ko"] .hero h1 { line-height: 1.14; letter-spacing: -0.035em; }
-  .lede { max-width: 34em; margin: 26px auto 34px; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); }
+  .what { max-width: 32em; margin: 26px auto 0; font-size: clamp(17px, 1.5vw, 20px); font-weight: 500; color: var(--ink); }
+  .lede { max-width: 32em; margin: 8px auto 34px; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); }
   .fine { margin-top: 16px; font-size: 13.5px; color: var(--ink-3); }
   .stage { max-width: 1120px; margin: clamp(56px, 7vw, 88px) auto 0; }
 
@@ -533,7 +540,7 @@ const Root = styled.div`
   .feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; margin-top: 44px; }
   .feats h3 { font-size: 16.5px; font-weight: 650; letter-spacing: -0.01em; }
   .feats p { margin-top: 6px; color: var(--ink-2); font-size: 15px; }
-  .menu-visual { position: sticky; top: 96px; display: flex; justify-content: flex-end; padding: 22px; border-radius: 26px; background: radial-gradient(120% 90% at 100% 0%, var(--accent-soft), transparent 70%), var(--sunk); }
+  .menu-visual { position: sticky; top: 96px; display: flex; justify-content: flex-end; padding: 22px; border-radius: 26px; background: var(--sunk); }
 
   .install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
   .install-steps { display: grid; gap: 10px; margin-top: 26px; counter-reset: i; }
