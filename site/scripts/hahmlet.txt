@@ -1,9 +1,0 @@
-“맥에서는 월페이퍼 엔진 못 쓰잖아.” 이 말이 싫어서 만들었습니다.
-"You can’t use Wallpaper Engine on a Mac." I got tired of hearing that, so I built this.
-폴더 두 개만 복사해 오면 돼요. Copy two folders over. That’s the setup.
-영상도, 웹도, 씬도 틀 수 있어요. It plays video, web, image and scene wallpapers.
-바탕화면을 마우스로 만질 수 있어요. You can click your wallpaper.
-설정 창 안 열고 메뉴바에서 바꿔요. Change it from the menu bar, no window needed.
-받아서 옮기고, 한 줄만 붙여 넣으면 돼요. Download it, drag it in, paste one line.
-자주 묻는 질문 Questions
-‘’'"

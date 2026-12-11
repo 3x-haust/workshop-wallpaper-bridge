@@ -16,5 +16,6 @@ Keep this repo and `axolotl` side by side (`~/Personal/workshop-wallpaper-bridge
 
 - `src/assets/desktop.mp4` and `cube.mp4` are the demo GIFs in `assets/`, re-encoded with ffmpeg (H.264, CRF 27), with WebP posters from their first frames.
 - `node site/scripts/share-images.mjs`: redraws `public/og/home.png`, the icons and the card shots. Set `CHROMIUM` to a Chromium binary if Playwright's default one is not installed.
+- Headline face: Hahmlet (OFL, `public/fonts/OFL.txt`). `bash site/scripts/font.sh` (settings in `site/scripts/font.env`) rebuilds it with every character used in `src/` and `project.json`. Rerun it after changing copy.
 
 A push to `main` that touches `site/` runs `.github/workflows/site.yml`. It writes this commit into axolotl's `projects.json`, and that commit deploys axolotl.zip.
