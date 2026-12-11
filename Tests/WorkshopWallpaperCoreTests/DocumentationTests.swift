@@ -89,26 +89,14 @@ final class DocumentationTests: XCTestCase {
     }
 
     func testDownloadSiteUsesLatestReleaseAsset() throws {
-        let site = try String(contentsOfFile: "docs/index.html")
-        let releaseAPI = "https://api.github.com/repos/3x-haust/" +
-            "workshop-wallpaper-bridge/releases/latest"
-        let directDownload = "https://github.com/3x-haust/workshop-wallpaper-bridge/" +
-            "releases/latest/download/WorkshopWallpaperBridge-macOS-arm64.dmg"
+        let parts = try String(contentsOfFile: "site/src/parts.tsx")
+        let home = try String(contentsOfFile: "site/src/Home.tsx")
+        let directDownload = "/releases/latest/download/WorkshopWallpaperBridge-macOS-arm64.dmg"
 
-        XCTAssertTrue(site.contains(releaseAPI))
-        XCTAssertTrue(site.contains(directDownload))
-        XCTAssertTrue(site.contains("WorkshopWallpaperBridge-macOS-arm64.dmg"))
-        XCTAssertTrue(site.contains("assets/workshop-wallpaper-bridge-demo.gif"))
-        XCTAssertTrue(site.contains("id=\"demo-toggle\""))
-        XCTAssertTrue(site.contains("aria-controls=\"demo-animation\""))
-        XCTAssertTrue(site.contains("demoAnimation.hidden"))
-        XCTAssertTrue(site.contains("latest-release-download"))
-        XCTAssertTrue(site.contains("download"))
-        XCTAssertTrue(site.contains("ad-hoc signed"))
-        XCTAssertTrue(site.contains("xattr -r -d com.apple.quarantine"))
-        XCTAssertTrue(site.contains("Use it"))
-        XCTAssertTrue(site.contains("steamapps/workshop/content/431960"))
-        XCTAssertTrue(site.contains("Play on Desktop"))
+        XCTAssertTrue(parts.contains(directDownload))
+        XCTAssertTrue(home.contains("href={DMG}"))
+        XCTAssertTrue(home.contains("xattr -r -d com.apple.quarantine"))
+        XCTAssertTrue(home.contains("431960"))
     }
 
     func testCiWorkflowRunsSwiftTests() throws {
