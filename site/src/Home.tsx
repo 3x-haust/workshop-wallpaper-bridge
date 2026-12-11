@@ -630,12 +630,13 @@ const Root = styled.div`
   /* hero */
   .hero { position: relative; height: 100svh; min-height: 640px; max-height: 1100px; overflow: hidden; background: #000; color: #fff; }
   .hero-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
-  .hero-shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / 0.66) 0%, rgb(0 0 0 / 0.28) 38%, transparent 62%); }
+  .hero-shade { position: absolute; inset: 0; background: radial-gradient(120% 95% at 0% 100%, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.5) 34%, rgb(0 0 0 / 0.18) 58%, transparent 74%), linear-gradient(0deg, rgb(0 0 0 / 0.35) 0%, transparent 30%); }
   .hero-in { position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); max-width: 860px; }
-  .hero h1 { font-size: clamp(42px, 6.6vw, 104px); font-weight: 300; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 2px 30px rgb(0 0 0 / 0.35); }
-  &[data-lang="ko"] .hero h1 { font-weight: 300; line-height: 1.14; letter-spacing: -0.03em; }
+  .hero h1 { font-size: clamp(42px, 6.6vw, 104px); font-weight: 350; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 2px 30px rgb(0 0 0 / 0.4); }
+  &[data-lang="ko"] .hero h1 { font-weight: 400; line-height: 1.14; letter-spacing: -0.03em; }
   .what { margin-top: 26px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); font-weight: 500; }
-  .lede { margin-top: 6px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); color: rgb(255 255 255 / 0.74); }
+  .lede { margin-top: 6px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); color: rgb(255 255 255 / 0.84); }
+  .what, .lede { text-shadow: 0 1px 12px rgb(0 0 0 / 0.45); }
   .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
   .mac-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 9px; background: rgb(255 255 255 / 0.16); color: #fff; font: 500 15px var(--sf); text-decoration: none; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25); }
   .mac-btn:hover { background: rgb(255 255 255 / 0.24); }
@@ -768,7 +769,7 @@ const Root = styled.div`
   @media (max-width: 640px) {
     .hero { min-height: 600px; }
     .hero-clip { object-position: 38% 100%; }
-    .hero-shade { background: linear-gradient(0deg, rgb(0 0 0 / 0.86) 0%, rgb(0 0 0 / 0.6) 50%, rgb(0 0 0 / 0.1) 78%); }
+    .hero-shade { background: radial-gradient(160% 80% at 0% 100%, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.6) 40%, rgb(0 0 0 / 0.2) 64%, transparent 80%); }
     .hero h1, &[data-lang="ko"] .hero h1 { font-weight: 400; }
     .mc { justify-content: flex-start; }
     .desk, .desk-video, .desk-menu { min-height: 560px; }
