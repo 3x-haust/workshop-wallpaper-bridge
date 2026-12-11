@@ -1,0 +1,71 @@
+{
+  "id": "wallpaper",
+  "name": "Workshop Wallpaper Bridge",
+  "mount": "/wallpaper",
+  "order": 40,
+  "color": {
+    "light": "#f3f4f6",
+    "dark": "#0a0c0f"
+  },
+  "icon": {
+    "svg": "icon.svg",
+    "png32": "icon-32.png",
+    "touch": "icon-180.png"
+  },
+  "card": {
+    "line": [
+      "맥에서도 월페이퍼 엔진, 이제 돼요.",
+      "Wallpaper Engine, now on your Mac."
+    ],
+    "rest": [
+      "윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 앱이에요.",
+      "A free app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop."
+    ],
+    "status": [
+      "무료로 받을 수 있어요",
+      "Free to download"
+    ],
+    "shot": {
+      "light": "card-light.webp",
+      "dark": "card-dark.webp",
+      "width": 1080,
+      "height": 700
+    },
+    "stage": {
+      "light": "radial-gradient(90% 120% at 100% 0%, #efd3dc 0%, transparent 55%), radial-gradient(80% 100% at 0% 100%, #c4e4f5 0%, transparent 60%), linear-gradient(140deg, #def0f8, #e7e7f0 55%, #f4e2e7)",
+      "dark": "radial-gradient(90% 120% at 100% 0%, rgb(205 130 158 / 0.26) 0%, transparent 55%), radial-gradient(80% 100% at 0% 100%, rgb(90 182 232 / 0.28) 0%, transparent 60%), linear-gradient(140deg, #0e1d25, #17192a 55%, #251a21)"
+    }
+  },
+  "pages": [
+    {
+      "path": "",
+      "title": [
+        "Workshop Wallpaper Bridge: 맥에서도 월페이퍼 엔진, 이제 돼요",
+        "Workshop Wallpaper Bridge: Wallpaper Engine, now on your Mac"
+      ],
+      "description": [
+        "윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 오픈소스 앱이에요. 창작마당 폴더를 복사해 오면 영상, 웹, 씬 배경화면이 움직이고, 가진 영상만으로도 쓸 수 있어요.",
+        "A free, open source app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop. Copy your Workshop folder over and video, web and scene wallpapers start moving, or just use videos you already have."
+      ],
+      "image": "og/home.png",
+      "imageAlt": [
+        "맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면",
+        "A Wallpaper Engine wallpaper moving on a Mac desktop"
+      ],
+      "schema": {
+        "@type": "SoftwareApplication",
+        "name": "Workshop Wallpaper Bridge",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 14 or later (Apple Silicon)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        },
+        "license": "https://opensource.org/license/mit",
+        "codeRepository": "https://github.com/3x-haust/workshop-wallpaper-bridge",
+        "downloadUrl": "https://github.com/3x-haust/workshop-wallpaper-bridge/releases"
+      }
+    }
+  ]
+}

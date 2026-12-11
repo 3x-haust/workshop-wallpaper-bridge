@@ -1,0 +1,37 @@
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Point axolotl.zip at this commit
+        env:
+          KEY: ${{ secrets.AXOLOTL_DEPLOY_KEY }}
+          SHA: ${{ github.sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/axolotl
+          chmod 600 ~/.ssh/axolotl
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/axolotl -o StrictHostKeyChecking=accept-new"
+          git clone --depth 1 git@github.com:3x-haust/axolotl.git axolotl
+          cd axolotl
+          node -e '
+            const fs = require("fs");
+            const list = JSON.parse(fs.readFileSync("projects.json", "utf8"));
+            list.find((p) => p.id === "wallpaper").ref = process.env.SHA;
+            fs.writeFileSync("projects.json", JSON.stringify(list, null, 2) + "\n");
+          '
+          if git diff --quiet; then exit 0; fi
+          git -c user.name=3x-haust -c user.email=94370559+3x-haust@users.noreply.github.com \
+            commit -qam "chore(wallpaper): update web to ${SHA::7}"
+          git push -q origin HEAD:main
