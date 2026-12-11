@@ -9,7 +9,7 @@ Use supported Wallpaper Engine Workshop content on macOS.
 
 Workshop Wallpaper Bridge imports Wallpaper Engine Workshop projects into a private Mac library and plays supported wallpapers on the desktop layer. Copied-folder imports and local playback remain available. Steam integration covers searching and downloading App ID `431960` Workshop items through normal Steam authentication within your account's permissions. It does not modify the original copied Workshop folder.
 
-[Website](https://3x-haust.github.io/workshop-wallpaper-bridge/) · [한국어](README.ko.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Releases](https://github.com/3x-haust/workshop-wallpaper-bridge/releases) · [Support](https://www.patreon.com/c/3xhaust)
+[Website](https://axolotl.zip/wallpaper) · [한국어](README.ko.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Releases](https://github.com/3x-haust/workshop-wallpaper-bridge/releases) · [Support](https://www.patreon.com/c/3xhaust)
 
 ## Quick Links
 
