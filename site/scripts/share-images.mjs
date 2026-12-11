@@ -48,7 +48,7 @@ const menu = (dark, left) => {
   return `<div style="position:absolute;left:${left}px;top:33px;width:320px;padding:5px;border-radius:12px;background:${dark ? "#26272c" : "#f4f4f6"};color:${ink};font:13.5px/1.2 ${fam};box-shadow:0 0 0 .5px ${dark ? "rgb(255 255 255 / .16)" : "rgb(0 0 0 / .18)"},0 22px 60px -12px rgb(0 0 0 / .5)">${items}</div>`;
 };
 const shade = `<div style="position:absolute;inset:0;background:linear-gradient(0deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .3) 40%, transparent 65%)"></div>`;
-const scene = (w, h) => `<img src="${poster}" style="position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:cover;object-position:50% 100%">`;
+const scene = (w, h) => `<img src="${poster}" style="position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:cover;object-position:50% 40%">`;
 
 const tmp = mkdtempSync(join(tmpdir(), "wallpaper-site-"));
 const jobs = [
