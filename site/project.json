@@ -14,12 +14,12 @@
   },
   "card": {
     "line": [
-      "맥으로 옮겨도 배경화면은 그대로예요.",
-      "Your wallpapers come with you to the Mac."
+      "맥에서도 월페이퍼 엔진, 이제 돼요.",
+      "Wallpaper Engine, now on your Mac."
     ],
     "rest": [
-      "Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 앱이에요.",
-      "A free app that plays Wallpaper Engine wallpapers on your Mac desktop."
+      "윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 앱이에요.",
+      "A free app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop."
     ],
     "status": [
       "무료로 받을 수 있어요",
@@ -40,12 +40,12 @@
     {
       "path": "",
       "title": [
-        "Workshop Wallpaper Bridge: 맥으로 옮겨도 배경화면은 그대로예요",
-        "Workshop Wallpaper Bridge: your wallpapers come with you to the Mac"
+        "Workshop Wallpaper Bridge: 맥에서도 월페이퍼 엔진, 이제 돼요",
+        "Workshop Wallpaper Bridge: Wallpaper Engine, now on your Mac"
       ],
       "description": [
-        "Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 오픈소스 앱이에요. 윈도우에서 창작마당 폴더를 복사해 오면 영상, 웹, 씬 배경화면이 움직여요.",
-        "A free, open source app that plays Wallpaper Engine wallpapers on your Mac desktop. Copy your Workshop folder over from Windows and video, web and scene wallpapers start moving."
+        "윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 오픈소스 앱이에요. 창작마당 폴더를 복사해 오면 영상, 웹, 씬 배경화면이 움직이고, 가진 영상만으로도 쓸 수 있어요.",
+        "A free, open source app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop. Copy your Workshop folder over and video, web and scene wallpapers start moving, or just use videos you already have."
       ],
       "image": "og/home.png",
       "imageAlt": [

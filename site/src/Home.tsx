@@ -292,9 +292,12 @@ function Spaces() {
                 {[
                   [["모니터마다 따로", "One per monitor"], ["모니터마다 다른 배경화면을 틀어요. Fit, Fill, Stretch도 모니터마다 기억해요.", "Each monitor gets its own wallpaper, and keeps its own Fit, Fill or Stretch."]],
                   [["돌아가며 틀기", "Take turns"], ["30초에서 1시간마다 다음 배경화면으로 넘어가요. 섞어서 틀 수도 있어요.", "Move to the next wallpaper every 30 seconds up to every hour, in order or shuffled."]],
-                  [["화면 보호기", "Screen saver"], ["화면 보호기에서도 영상 배경화면이 움직여요.", "Video wallpapers keep moving in the screen saver."]],
-                  [["가려지면 멈추기", "Pause when covered"], ["켜 두면 창이 바탕화면을 덮는 동안 멈춰요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover it. Sound starts off."]],
+                  [["화면 보호기", "Screen saver"], ["자리를 비울 때 잠가 둬도 화면 보호기에서 배경화면이 계속 움직여요.", "Lock your Mac and walk away. The screen saver keeps the wallpaper moving."]],
+                  [["가려지면 멈추기", "Pause when covered"], ["켜 두면 창이 바탕화면을 덮는 동안 멈추고, 바탕화면이 보이면 이어서 틀어요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover the desktop, then picks up when you come back. Sound starts off."]],
+                  [["가볍게 돌아가요", "Light on your Mac"], ["M2 맥에서 MP4 배경화면을 20초 동안 재 보니 CPU는 평균 2.35%, 메모리는 107.1MB였어요. 6월 초 버전에서 잰 값이에요.", "On an M2 Mac, a local MP4 wallpaper averaged 2.35% CPU and 107.1 MB of memory over 20 seconds. Measured on an early June build."]],
+                  [["내 영상도 돼요", "Your own videos"], ["Wallpaper Engine이 없어도 Add Video File로 가진 영상을 배경화면으로 쓸 수 있어요.", "No Wallpaper Engine needed: Add Video File turns any video you have into a wallpaper."]],
                   [["위젯 고칠 때도", "While you edit widgets"], ["macOS 26부터는 위젯을 고치는 동안에도 배경화면이 계속 움직여요.", "On macOS 26 and later, the wallpaper keeps moving while you edit widgets."]],
+                  [["새 버전 알림", "Update check"], ["새 버전이 나오면 앱이 알아서 확인해요. Download Update를 누르면 새 DMG를 받아요.", "The app checks for new versions on its own. Download Update fetches the new DMG."]],
                 ].map(([t, d], i) => (
                   <li key={i}>
                     <h3>{L(t[0], t[1])}</h3>
@@ -411,21 +414,21 @@ export function WallpaperHome() {
             <motion.h1 {...motionPresets.enter(0)}>
               {L(
                 <>
-                  맥으로 옮겨도
+                  맥에서도 월페이퍼{"\u00a0"}엔진,
                   <br />
-                  배경화면은 그대로예요.
+                  이제 돼요.
                 </>,
                 <>
-                  Your wallpapers
+                  Wallpaper Engine,
                   <br />
-                  come with you to the Mac.
+                  now on your Mac.
                 </>,
               )}
             </motion.h1>
             <motion.p className="what" {...motionPresets.enter(1)}>
               {L(
-                "Workshop Wallpaper Bridge는 Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 앱이에요.",
-                "Workshop Wallpaper Bridge is a free Mac app that plays Wallpaper Engine wallpapers on your desktop.",
+                "Workshop Wallpaper Bridge는 윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 앱이에요.",
+                "Workshop Wallpaper Bridge is a free app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop.",
               )}
             </motion.p>
             <motion.p className="lede" {...motionPresets.enter(2)}>
@@ -503,8 +506,8 @@ export function WallpaperHome() {
               [
                 ["Wallpaper Engine이 있어야 하나요?", "Do I need Wallpaper Engine?"],
                 [
-                  "네. 배경화면과 씬에 쓰는 에셋은 내가 가진 윈도우 Wallpaper Engine에서 복사해 와야 해요. 이 앱은 에셋을 받아 오지도, 같이 나눠 주지도 않아요.",
-                  "Yes. The wallpapers and the scene assets come from your own copy on Windows. The app never downloads or ships them.",
+                  "창작마당 배경화면을 쓰려면 있어야 해요. 배경화면과 씬 에셋은 내가 가진 윈도우 Wallpaper Engine에서 복사해 오고, 이 앱은 에셋을 받아 오지도 나눠 주지도 않아요. 가진 영상만 쓸 거면 없어도 돼요.",
+                  "For Workshop wallpapers, yes. They and the scene assets come from your own copy on Windows, and the app never downloads or ships them. If you only want to use your own videos, you don't need it.",
                 ],
               ],
               [
@@ -563,7 +566,7 @@ export function WallpaperHome() {
             <span>Workshop Wallpaper Bridge</span>
           </Link>
         }
-        line={L("Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 오픈소스 앱이에요.", "A free, open source app that plays Wallpaper Engine wallpapers on your Mac desktop.")}
+        line={L("윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 오픈소스 앱이에요.", "A free, open source app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop.")}
         nav={
           <>
             <a href={RELEASES}>{L("릴리즈", "Releases")}</a>

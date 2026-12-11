@@ -62,8 +62,8 @@ const jobs = [
     `<body style="position:relative;overflow:hidden;background:#000;color:#fff">
       ${scene(1200, 630)}${shade}${menuBar(880)}
       <div style="position:absolute;left:64px;bottom:58px">
-        <p style="font:300 76px/1.1 ${fam};letter-spacing:-0.03em;text-shadow:0 2px 30px rgb(0 0 0 / .35)">맥으로 옮겨도<br>배경화면은 그대로예요.</p>
-        <p style="margin-top:20px;font:500 22px ${fam};color:rgb(255 255 255 / .8)">Wallpaper Engine 배경화면을 맥에서 틀어 주는 무료 앱이에요.</p>
+        <p style="font:300 76px/1.1 ${fam};letter-spacing:-0.03em;text-shadow:0 2px 30px rgb(0 0 0 / .35)">맥에서도 월페이퍼 엔진,<br>이제 돼요.</p>
+        <p style="margin-top:20px;font:500 22px ${fam};color:rgb(255 255 255 / .8)">윈도우에서 쓰던 배경화면을 맥에서 그대로 틀어 주는 무료 앱이에요.</p>
       </div>
     </body>`,
   ],
