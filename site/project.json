@@ -1,0 +1,40 @@
+{
+  "id": "wallpaper",
+  "name": "Workshop Wallpaper Bridge",
+  "mount": "/wallpaper",
+  "order": 40,
+  "color": { "light": "#f3f4f6", "dark": "#0a0c0f" },
+  "icon": { "svg": "icon.svg", "png32": "icon-32.png", "touch": "icon-180.png" },
+  "card": {
+    "line": ["Wallpaper Engine 배경화면을 맥에서 틀어요.", "Wallpaper Engine wallpapers, on your Mac."],
+    "rest": ["윈도우에서 창작마당 폴더를 복사해 오면 영상, 웹, 씬 배경화면이 맥 바탕화면에서 움직여요.", "Copy your Workshop folder from Windows, and video, web and scene wallpapers move on your Mac desktop."],
+    "status": ["공개 중 · 무료", "Available · Free"],
+    "shot": { "light": "card-light.webp", "dark": "card-dark.webp", "width": 1080, "height": 700 },
+    "stage": {
+      "light": "radial-gradient(80% 90% at 92% 0%, #d6e4fb 0%, transparent 62%), radial-gradient(70% 80% at 70% 100%, #e3e8f2 0%, transparent 60%), #eef1f5",
+      "dark": "radial-gradient(80% 90% at 92% 0%, rgb(121 173 255 / 0.16) 0%, transparent 62%), radial-gradient(70% 80% at 70% 100%, rgb(70 90 130 / 0.16) 0%, transparent 60%), #0f1216"
+    }
+  },
+  "pages": [
+    {
+      "path": "",
+      "title": ["Workshop Wallpaper Bridge: 맥에서 쓰는 Wallpaper Engine 배경화면", "Workshop Wallpaper Bridge: Wallpaper Engine wallpapers on your Mac"],
+      "description": [
+        "윈도우에서 복사해 온 Wallpaper Engine 창작마당 배경화면을 맥 바탕화면에서 틀어 주는 무료 오픈소스 메뉴바 앱이에요. 영상, 웹, 씬 배경화면을 지원해요.",
+        "A free, open source menu bar app that plays the Wallpaper Engine Workshop wallpapers you copied from Windows on your Mac desktop. Video, web and scene wallpapers."
+      ],
+      "image": "og/home.png",
+      "imageAlt": ["맥 바탕화면에서 움직이는 배경화면", "A wallpaper moving on the Mac desktop"],
+      "schema": {
+        "@type": "SoftwareApplication",
+        "name": "Workshop Wallpaper Bridge",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 14 or later (Apple Silicon)",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+        "license": "https://opensource.org/license/mit",
+        "codeRepository": "https://github.com/3x-haust/workshop-wallpaper-bridge",
+        "downloadUrl": "https://github.com/3x-haust/workshop-wallpaper-bridge/releases"
+      }
+    }
+  ]
+}
