@@ -1,16 +1,392 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import styled, { createGlobalStyle, useTheme } from "styled-components";
 
-import { fonts, Link, motionPresets, SiteFooter, usePrefs } from "@axolotl/kit";
+import { ease, fonts, Link, motionPresets, SiteFooter, usePrefs } from "@axolotl/kit";
 
 import cubePoster from "./assets/cube-poster.webp";
 import cube from "./assets/cube.mp4";
 import desktopPoster from "./assets/desktop-poster.webp";
 import desktop from "./assets/desktop.mp4";
 import { wall, wallCss } from "./design";
-import { Clip, Copy, Display, DMG, GITHUB, Glyph, LoopBar, MenuMock, RELEASES, RenderProgress, useL, useLang } from "./parts";
+import { BarIcon, Clip, Copy, DMG, GITHUB, Glyph, LoopBar, MenuMock, RELEASES, RenderProgress, useL, useLang } from "./parts";
 
 const XATTR = `xattr -r -d com.apple.quarantine "/Applications/Workshop Wallpaper Bridge.app"`;
+
+function useClock(lang: "ko" | "en") {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(t);
+  }, []);
+  const day = now.toLocaleDateString(lang === "ko" ? "ko-KR" : "en-US", { month: "short", day: "numeric", weekday: "short" });
+  const time = now.toLocaleTimeString(lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day} ${time}`;
+}
+
+function MenuBar() {
+  const L = useL();
+  const lang = useLang();
+  const setLang = usePrefs((s) => s.setLang);
+  const other = lang === "ko" ? "en" : "ko";
+  const clock = useClock(lang);
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(true);
+  const wrap = useRef<HTMLDivElement>(null);
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, "change", (y) => setOver(y < window.innerHeight - 40));
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("pointerdown", close);
+    addEventListener("keydown", esc);
+    return () => {
+      removeEventListener("pointerdown", close);
+      removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <header className="mbar" data-over={over ? "" : undefined}>
+      <nav className="mbar-left" aria-label={L("사이트", "Site")}>
+        <Link className="mbar-home" href="/wallpaper" aria-label="Workshop Wallpaper Bridge">
+          <Glyph className="mbar-glyph" />
+          <b>Workshop Wallpaper Bridge</b>
+        </Link>
+        <Link className="mi hide-sm" href="#spaces">
+          {L("쓰는 법", "How it works")}
+        </Link>
+        <Link className="mi hide-sm" href="#install">
+          {L("설치", "Install")}
+        </Link>
+        <Link className="mi hide-sm" href="#faq">
+          {L("질문", "FAQ")}
+        </Link>
+        <a className="mi hide-md" href={GITHUB}>
+          GitHub
+        </a>
+      </nav>
+      <div className="mbar-right">
+        <button type="button" className="mi" lang={other} onClick={() => setLang(other)}>
+          {lang === "ko" ? "EN" : "한"}
+        </button>
+        <a className="mi mi-strong hide-xs" href={DMG} data-track="download_dmg">
+          {L("다운로드", "Download")}
+        </a>
+        <div className="drop" ref={wrap}>
+          <button
+            type="button"
+            className="mi mi-icon"
+            aria-expanded={open}
+            aria-label={L("Workshop Wallpaper Bridge 메뉴 열기", "Open the Workshop Wallpaper Bridge menu")}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <BarIcon />
+          </button>
+          <AnimatePresence>
+            {open && (
+              <motion.div className="drop-menu" exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+                <MenuMock bare />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+        <span className="mi clock" aria-hidden="true">
+          {clock}
+        </span>
+      </div>
+    </header>
+  );
+}
+
+type Space = { id: string; name: [string, string]; tone: string; body: ReactNode };
+
+function Win({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={`win ${className ?? ""}`}>
+      <div className="win-bar">
+        <span className="lights" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="win-title">{title}</span>
+      </div>
+      <div className="win-body">{children}</div>
+    </div>
+  );
+}
+
+function Spaces() {
+  const L = useL();
+  const [active, setActive] = useState(0);
+  const [dir, setDir] = useState(1);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const spaces: Space[] = [
+    {
+      id: "how",
+      name: ["쓰는 법", "How it works"],
+      tone: "var(--desk-1)",
+      body: (
+        <div className="desk-grid">
+          <div className="desk-head">
+            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That's the setup.")}</h2>
+            <p>
+              {L(
+                "복사해 온 폴더는 그대로 둬요. 앱은 맥 안에 사본을 따로 만들어서 틀어요.",
+                "The folder you copied stays as it is. The app keeps its own copy on your Mac and plays that.",
+              )}
+            </p>
+          </div>
+          <div className="wins">
+            <Win title={L("1  윈도우에서 복사해요", "1  Copy from Windows")}>
+              <p>{L("스팀 폴더 안에 있는 두 개를 맥으로 옮겨요.", "Two folders inside Steam go to your Mac.")}</p>
+              <div className="path">
+                <span className="tag">{L("배경화면", "Wallpapers")}</span>
+                <code>
+                  steamapps/
+                  <wbr />
+                  workshop/
+                  <wbr />
+                  content/
+                  <wbr />
+                  431960
+                </code>
+              </div>
+              <div className="path">
+                <span className="tag">{L("씬 배경화면을 쓸 때만", "Only for scene wallpapers")}</span>
+                <code>
+                  steamapps/
+                  <wbr />
+                  common/
+                  <wbr />
+                  wallpaper_engine/
+                  <wbr />
+                  assets
+                </code>
+              </div>
+            </Win>
+            <Win title={L("2  Scan을 눌러요", "2  Hit Scan")}>
+              <p>
+                {L(
+                  "내 배경화면에서 431960 폴더를 고르고 Scan을 눌러요. 쓰고 싶은 걸 골라 Import Selected를 누르면 끝이에요.",
+                  "In My Wallpapers, choose the 431960 folder and hit Scan. Tick the ones you want and click Import Selected.",
+                )}
+              </p>
+              <div className="flow" aria-hidden="true">
+                <span className="mbtn">Browse…</span>
+                <span className="mbtn">Scan</span>
+                <span className="mbtn mbtn-blue">Import Selected</span>
+              </div>
+            </Win>
+            <Win title={L("3  누르면 바로 바탕화면이에요", "3  Click one, it's your desktop")}>
+              <p>
+                {L(
+                  "씬은 처음 틀 때만 영상으로 만드느라 조금 기다려요. 다음부터는 바로 나와요.",
+                  "A scene takes a moment the first time while it's turned into video. After that it starts right away.",
+                )}
+              </p>
+              <RenderProgress />
+            </Win>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "formats",
+      name: ["되는 것", "What plays"],
+      tone: "var(--desk-2)",
+      body: (
+        <div className="desk-grid">
+          <div className="desk-head">
+            <h2>{L("영상도, 웹도, 씬도 틀 수 있어요.", "It plays video, web, image and scene wallpapers.")}</h2>
+          </div>
+          <div className="wins wins-2">
+            <Win title={L("형식", "Formats")} className="win-list">
+              <ul className="formats">
+                {[
+                  [[".mp4", ".mov", ".m4v"], ["그냥 틀어요. HEVC hev1 영상은 화질은 그대로 두고 맥이 읽을 수 있게 바꿔 둬요.", "They just play. HEVC hev1 files get rewrapped for macOS without losing quality."]],
+                  [[".webm", ".mkv", ".avi"], ["맥 안에서 ffmpeg로 바꾼 다음 틀어요.", "ffmpeg converts them on your Mac first."]],
+                  [["index.html"], ["마우스로 만질 수 있어요. WebGL도 돌아가요.", "They react to your mouse. WebGL works too."]],
+                  [[".jpg", ".png", ".gif", ".heic"], ["움직이지 않는 그림으로 바탕화면에 띄워요.", "Shown as a still picture on the desktop."]],
+                  [
+                    ["scene.pkg"],
+                    [
+                      "간단한 씬은 시계 같은 스크립트까지 그 자리에서 돌려요. 복잡한 씬은 영상으로 만들어서 틀어요.",
+                      "Simple scenes run their scripts, like clocks, live. Complex scenes are rendered to video and played.",
+                    ],
+                  ],
+                ].map(([exts, d], i) => (
+                  <li key={i}>
+                    <div className="exts">
+                      {exts.map((e) => (
+                        <code key={e}>{e}</code>
+                      ))}
+                    </div>
+                    <p>{L(d[0], d[1])}</p>
+                  </li>
+                ))}
+              </ul>
+            </Win>
+            <Win title="scene.pkg" className="win-loop">
+              <h3>{L("씬이 다시 처음으로 돌아가도 티가 안 나요.", "You won't see where a scene loops.")}</h3>
+              <p>
+                {L(
+                  "처음 틀 때 20초짜리 영상으로 만들어 두는데, 끝 1.2초를 처음 1.2초에 겹쳐서 이어요. 만든 영상은 저장해 두고, scene.pkg가 바뀌면 새로 만들어요.",
+                  "The first time, a scene becomes a 20-second video whose last 1.2 seconds blend into its first. It's saved, and made again only if scene.pkg changes.",
+                )}
+              </p>
+              <LoopBar />
+              <p className="note">
+                {L(
+                  "윈도우 Wallpaper Engine과 똑같지는 않아요. 파티클이나 셰이더 효과가 많은 씬은 다르게 보일 수 있어요.",
+                  "It isn't the Windows app. Scenes heavy on particles or shader effects can look different.",
+                )}
+              </p>
+            </Win>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "touch",
+      name: ["만지기", "Click it"],
+      tone: "#000",
+      body: (
+        <div className="desk-video">
+          <Clip className="desk-clip" src={cube} poster={cubePoster} label={L("바탕화면에서 마우스로 돌리는 큐브 배경화면", "A cube wallpaper turned with the mouse on the desktop")} />
+          <div className="desk-caption">
+            <p className="eyebrow">{L("재생 및 조작", "Play & Interact")}</p>
+            <h2>{L("바탕화면을 마우스로 만질 수 있어요.", "You can click your wallpaper.")}</h2>
+            <p>
+              {L(
+                "큐브를 끌면 시점이 돌고, 누르면 면이 돌아가요. 웹이랑 씬 배경화면에서 돼요. 바탕화면 아이콘을 눌러야 할 땐 메뉴바에서 끄면 돼요.",
+                "Drag the cube to turn it, click to turn a face. This works on web and scene wallpapers. When you need your desktop icons, switch it off in the menu bar.",
+              )}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "menu",
+      name: ["메뉴바", "Menu bar"],
+      tone: "var(--desk-4)",
+      body: (
+        <div className="desk-menu">
+          <div className="mini-bar" aria-hidden="true">
+            <span />
+            <span className="mini-icon">
+              <BarIcon />
+            </span>
+          </div>
+          <div className="desk-menu-in">
+            <div className="desk-head">
+              <h2>{L("설정 창 안 열고 메뉴바에서 바꿔요.", "Change it from the menu bar, no window needed.")}</h2>
+              <ul className="feats">
+                {[
+                  [["모니터마다 따로", "One per monitor"], ["모니터마다 다른 배경화면을 틀어요. Fit, Fill, Stretch도 모니터마다 기억해요.", "Each monitor gets its own wallpaper, and keeps its own Fit, Fill or Stretch."]],
+                  [["돌아가며 틀기", "Take turns"], ["30초에서 1시간마다 다음 배경화면으로 넘어가요. 섞어서 틀 수도 있어요.", "Move to the next wallpaper every 30 seconds up to every hour, in order or shuffled."]],
+                  [["화면 보호기", "Screen saver"], ["화면 보호기에서도 영상 배경화면이 움직여요.", "Video wallpapers keep moving in the screen saver."]],
+                  [["가려지면 멈추기", "Pause when covered"], ["켜 두면 창이 바탕화면을 덮는 동안 멈춰요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover it. Sound starts off."]],
+                  [["위젯 고칠 때도", "While you edit widgets"], ["macOS 26부터는 위젯을 고치는 동안에도 배경화면이 계속 움직여요.", "On macOS 26 and later, the wallpaper keeps moving while you edit widgets."]],
+                ].map(([t, d], i) => (
+                  <li key={i}>
+                    <h3>{L(t[0], t[1])}</h3>
+                    <p>{L(d[0], d[1])}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="desk-menu-shot">
+              <MenuMock />
+            </div>
+          </div>
+        </div>
+      ),
+    },
+  ];
+
+  const go = (i: number) => {
+    const n = (i + spaces.length) % spaces.length;
+    setDir(n > active ? 1 : -1);
+    setActive(n);
+    return n;
+  };
+  const key = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const n = go(active + (e.key === "ArrowRight" ? 1 : -1));
+    tabs.current[n]?.focus();
+  };
+  const s = spaces[active];
+
+  return (
+    <section className="spaces" id="spaces" aria-label={L("데스크톱", "Desktops")}>
+      <div className="mc" role="tablist" aria-label={L("데스크톱", "Desktops")}>
+        {spaces.map((sp, i) => (
+          <button
+            key={sp.id}
+            ref={(el) => {
+              tabs.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${sp.id}`}
+            aria-selected={i === active}
+            aria-controls="space-panel"
+            tabIndex={i === active ? 0 : -1}
+            className="mc-space"
+            onClick={() => go(i)}
+            onKeyDown={key}
+          >
+            <span className="mc-thumb" style={{ background: sp.tone }} aria-hidden="true">
+              {sp.id === "touch" ? (
+                <img src={cubePoster} alt="" />
+              ) : (
+                <>
+                  <i className="tw a" />
+                  <i className="tw b" />
+                  {sp.id !== "menu" && <i className="tw c" />}
+                </>
+              )}
+            </span>
+            <span className="mc-name">
+              {L(`데스크톱 ${i + 1}`, `Desktop ${i + 1}`)} · {L(sp.name[0], sp.name[1])}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="desk-frame" id="space-panel" role="tabpanel" aria-labelledby={`tab-${s.id}`}>
+        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+          <motion.div
+            key={s.id}
+            className="desk"
+            style={{ background: s.tone }}
+            custom={dir}
+            variants={{
+              in: (d: number) => ({ x: `${d * 18}%`, opacity: 0 }),
+              on: { x: "0%", opacity: 1 },
+              out: (d: number) => ({ x: `${d * -18}%`, opacity: 0 }),
+            }}
+            initial="in"
+            animate="on"
+            exit="out"
+            transition={{ duration: 0.55, ease }}
+          >
+            {s.body}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </section>
+  );
+}
 
 export function WallpaperHome() {
   const scheme = useTheme().scheme;
@@ -25,298 +401,60 @@ export function WallpaperHome() {
       <a className="skip" href="#main">
         {L("본문 바로가기", "Skip to content")}
       </a>
-
-      <header className="top">
-        <div className="top-in">
-          <Link className="brand" href="/wallpaper" aria-label="Workshop Wallpaper Bridge">
-            <Glyph className="brand-glyph" />
-            <span>Workshop Wallpaper Bridge</span>
-          </Link>
-          <nav className="nav" aria-label={L("사이트", "Site")}>
-            <Link className="hide-sm" href="#how">
-              {L("쓰는 법", "How it works")}
-            </Link>
-            <Link className="hide-sm" href="#formats">
-              {L("되는 것", "What plays")}
-            </Link>
-            <Link className="hide-sm" href="#faq">
-              {L("질문", "FAQ")}
-            </Link>
-            <a className="hide-md" href={GITHUB}>
-              GitHub
-            </a>
-            <button type="button" className="lang" lang={other} onClick={() => setLang(other)}>
-              {lang === "ko" ? "EN" : "한국어"}
-            </button>
-            <a className="btn btn-sm" href={DMG}>
-              {L("다운로드", "Download")}
-            </a>
-          </nav>
-        </div>
-      </header>
+      <MenuBar />
 
       <main id="main">
         <section className="hero">
-          <motion.p className="meta" {...motionPresets.enter(0)}>
-            <span>macOS 14+</span>
-            <span>Apple Silicon</span>
-            <span>{L("무료", "Free")}</span>
-            <span>{L("오픈소스 · MIT", "Open source · MIT")}</span>
-          </motion.p>
-          <motion.h1 {...motionPresets.enter(1)}>
-            {L(
-              <>
-                맥으로 옮겨도
-                <br />
-                배경화면은 그대로예요.
-              </>,
-              <>
-                Your wallpapers
-                <br />
-                come with you to the Mac.
-              </>,
-            )}
-          </motion.h1>
-          <motion.p className="what" {...motionPresets.enter(2)}>
-            {L(
-              "Workshop Wallpaper Bridge는 Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 앱이에요.",
-              "Workshop Wallpaper Bridge is a free Mac app that plays Wallpaper Engine wallpapers on your desktop.",
-            )}
-          </motion.p>
-          <motion.p className="lede" {...motionPresets.enter(2)}>
-            {L(
-              "윈도우 PC에서 431960 폴더를 복사해 와요. Scan을 누르고 하나 고르면, 맥 바탕화면에서 바로 움직여요.",
-              "Copy the 431960 folder from your Windows PC. Hit Scan, pick one, and it starts moving on your desktop.",
-            )}
-          </motion.p>
-          <motion.div className="cta" {...motionPresets.enter(3)}>
-            <a className="btn btn-lg" href={DMG} data-track="download_dmg">
-              <svg className="btn-ico" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
-              </svg>
-              {L("DMG 내려받기", "Download the DMG")}
-            </a>
-            <a className="btn btn-lg btn-quiet" href={GITHUB}>
-              {L("GitHub에서 보기", "View on GitHub")}
-            </a>
-          </motion.div>
-          <motion.p className="fine" {...motionPresets.enter(4)}>
+          <Clip className="hero-clip" src={desktop} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면", "A Wallpaper Engine wallpaper moving on a Mac desktop")} />
+          <div className="hero-shade" aria-hidden="true" />
+          <div className="hero-in">
+            <motion.h1 {...motionPresets.enter(0)}>
+              {L(
+                <>
+                  맥으로 옮겨도
+                  <br />
+                  배경화면은 그대로예요.
+                </>,
+                <>
+                  Your wallpapers
+                  <br />
+                  come with you to the Mac.
+                </>,
+              )}
+            </motion.h1>
+            <motion.p className="what" {...motionPresets.enter(1)}>
+              {L(
+                "Workshop Wallpaper Bridge는 Wallpaper Engine 배경화면을 맥 바탕화면에서 틀어 주는 무료 앱이에요.",
+                "Workshop Wallpaper Bridge is a free Mac app that plays Wallpaper Engine wallpapers on your desktop.",
+              )}
+            </motion.p>
+            <motion.p className="lede" {...motionPresets.enter(2)}>
+              {L(
+                "윈도우 PC에서 431960 폴더를 복사해 와요. Scan을 누르고 하나 고르면, 맥 바탕화면에서 바로 움직여요.",
+                "Copy the 431960 folder from your Windows PC. Hit Scan, pick one, and it starts moving on your desktop.",
+              )}
+            </motion.p>
+            <motion.div className="cta" {...motionPresets.enter(3)}>
+              <a className="mac-btn mac-btn-blue" href={DMG} data-track="download_dmg">
+                {L("DMG 내려받기", "Download the DMG")}
+              </a>
+              <a className="mac-btn" href={GITHUB}>
+                {L("GitHub에서 보기", "View on GitHub")}
+              </a>
+            </motion.div>
+          </div>
+          <motion.p className="hero-meta" {...motionPresets.enter(4)}>
+            macOS 14+ · Apple Silicon · {L("무료", "Free")} · MIT
+            <br />
             {L("Dock에는 안 뜨고 메뉴바에만 있어요.", "It sits in the menu bar, not the Dock.")}
           </motion.p>
-
-          <motion.div className="stage" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-            <Display src={desktop} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면", "A Wallpaper Engine wallpaper moving on a Mac desktop")} />
-          </motion.div>
         </section>
 
-        <section className="block" id="how">
-          <motion.div className="head" {...motionPresets.rise}>
-            <p className="eyebrow">{L("쓰는 법", "How it works")}</p>
-            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That's the setup.")}</h2>
-            <p className="sub">
-              {L(
-                "복사해 온 폴더는 그대로 둬요. 앱은 맥 안에 사본을 따로 만들어서 틀어요.",
-                "The folder you copied stays as it is. The app keeps its own copy on your Mac and plays that.",
-              )}
-            </p>
-          </motion.div>
-
-          <ol className="steps">
-            <motion.li className="step" {...motionPresets.item(0)}>
-              <span className="n">1</span>
-              <h3>{L("윈도우에서 복사해요", "Copy from Windows")}</h3>
-              <p>{L("스팀 폴더 안에 있는 두 개를 맥으로 옮겨요.", "Two folders inside Steam go to your Mac.")}</p>
-              <div className="paths">
-                <div className="path">
-                  <span className="tag">{L("배경화면", "Wallpapers")}</span>
-                  <code>steamapps/<wbr />workshop/<wbr />content/<wbr />431960</code>
-                </div>
-                <div className="path">
-                  <span className="tag">{L("씬 배경화면을 쓸 때만", "Only for scene wallpapers")}</span>
-                  <code>steamapps/<wbr />common/<wbr />wallpaper_engine/<wbr />assets</code>
-                </div>
-              </div>
-            </motion.li>
-            <motion.li className="step" {...motionPresets.item(1)}>
-              <span className="n">2</span>
-              <h3>{L("Scan을 눌러요", "Hit Scan")}</h3>
-              <p>
-                {L(
-                  "내 배경화면에서 431960 폴더를 고르고 Scan을 눌러요. 쓰고 싶은 걸 골라 Import Selected를 누르면 끝이에요.",
-                  "In My Wallpapers, choose the 431960 folder and hit Scan. Tick the ones you want and click Import Selected.",
-                )}
-              </p>
-              <div className="flow" aria-hidden="true">
-                <span className="mbtn">Browse…</span>
-                <span className="arrow">→</span>
-                <span className="mbtn">Scan</span>
-                <span className="arrow">→</span>
-                <span className="mbtn mbtn-blue">Import Selected</span>
-              </div>
-            </motion.li>
-            <motion.li className="step" {...motionPresets.item(2)}>
-              <span className="n">3</span>
-              <h3>{L("누르면 바로 바탕화면이에요", "Click one, it's your desktop")}</h3>
-              <p>
-                {L(
-                  "씬은 처음 틀 때만 영상으로 만드느라 조금 기다려요. 다음부터는 바로 나와요.",
-                  "A scene takes a moment the first time while it's turned into video. After that it starts right away.",
-                )}
-              </p>
-              <RenderProgress />
-            </motion.li>
-          </ol>
-        </section>
-
-        <section className="block" id="formats">
-          <motion.div className="head" {...motionPresets.rise}>
-            <p className="eyebrow">{L("되는 것", "What plays")}</p>
-            <h2>{L("영상도, 웹도, 씬도 틀 수 있어요.", "It plays video, web, image and scene wallpapers.")}</h2>
-          </motion.div>
-
-          <motion.ul className="formats" {...motionPresets.rise}>
-            <li>
-              <div className="exts">
-                <code>.mp4</code>
-                <code>.mov</code>
-                <code>.m4v</code>
-              </div>
-              <p>{L("그냥 틀어요. HEVC hev1 영상은 화질은 그대로 두고 맥이 읽을 수 있게 바꿔 둬요.", "They just play. HEVC hev1 files get rewrapped for macOS without losing quality.")}</p>
-              <span className="res">{L("바로 틀어요", "Plays as is")}</span>
-            </li>
-            <li>
-              <div className="exts">
-                <code>.webm</code>
-                <code>.mkv</code>
-                <code>.avi</code>
-              </div>
-              <p>{L("맥 안에서 ffmpeg로 바꾼 다음 틀어요.", "ffmpeg converts them on your Mac first.")}</p>
-              <span className="res">{L("바꿔서 틀어요", "Converted first")}</span>
-            </li>
-            <li>
-              <div className="exts">
-                <code>index.html</code>
-              </div>
-              <p>{L("마우스로 만질 수 있어요. WebGL도 돌아가요.", "They react to your mouse. WebGL works too.")}</p>
-              <span className="res">{L("만질 수 있어요", "Clickable")}</span>
-            </li>
-            <li>
-              <div className="exts">
-                <code>.jpg</code>
-                <code>.png</code>
-                <code>.gif</code>
-                <code>.heic</code>
-              </div>
-              <p>{L("움직이지 않는 그림으로 바탕화면에 띄워요.", "Shown as a still picture on the desktop.")}</p>
-              <span className="res">{L("그림으로 띄워요", "Still")}</span>
-            </li>
-            <li>
-              <div className="exts">
-                <code>scene.pkg</code>
-              </div>
-              <p>
-                {L(
-                  "간단한 씬은 시계 같은 스크립트까지 그 자리에서 돌려요. 복잡한 씬은 영상으로 만들어서 틀어요.",
-                  "Simple scenes run their scripts live. Complex scenes are rendered to video and played.",
-                )}
-              </p>
-              <span className="res">{L("씬마다 달라요", "Depends on the scene")}</span>
-            </li>
-          </motion.ul>
-
-          <div className="split">
-            <motion.div className="split-text" {...motionPresets.rise}>
-              <h3>{L("씬이 다시 처음으로 돌아가도 티가 안 나요.", "You won't see where a scene loops.")}</h3>
-              <p>
-                {L(
-                  "처음 틀 때 20초짜리 영상으로 만들어 두는데, 끝 1.2초를 처음 1.2초에 겹쳐서 이어요. 만든 영상은 저장해 두고, scene.pkg가 바뀌면 새로 만들어요.",
-                  "The first time, a scene becomes a 20-second video whose last 1.2 seconds blend into its first. It's saved, and made again only if scene.pkg changes.",
-                )}
-              </p>
-              <p className="note">
-                {L(
-                  "윈도우 Wallpaper Engine과 똑같지는 않아요. 파티클이나 셰이더 효과가 많은 씬은 다르게 보일 수 있어요.",
-                  "It isn't the Windows app. Scenes heavy on particles or shader effects can look different.",
-                )}
-              </p>
-            </motion.div>
-            <motion.div className="split-visual panel-box" {...motionPresets.rise}>
-              <LoopBar />
-            </motion.div>
-          </div>
-        </section>
-
-        <section className="block touch">
-          <div className="touch-in">
-            <motion.div className="touch-text" {...motionPresets.rise}>
-              <p className="eyebrow">{L("재생 및 조작", "Play & Interact")}</p>
-              <h2>{L("바탕화면을 마우스로 만질 수 있어요.", "You can click your wallpaper.")}</h2>
-              <p className="sub">
-                {L(
-                  "큐브를 끌면 시점이 돌고, 누르면 면이 돌아가요. 웹이랑 씬 배경화면에서 돼요. 바탕화면 아이콘을 눌러야 할 땐 메뉴바에서 끄면 돼요.",
-                  "Drag the cube to turn it, click to turn a face. This works on web and scene wallpapers. When you need your desktop icons, switch it off in the menu bar.",
-                )}
-              </p>
-            </motion.div>
-            <motion.div className="touch-visual" {...motionPresets.rise}>
-              <Clip className="cube" src={cube} poster={cubePoster} label={L("바탕화면에서 마우스로 돌리는 큐브 배경화면", "A cube wallpaper turned with the mouse on the desktop")} />
-            </motion.div>
-          </div>
-        </section>
-
-        <section className="block" id="menu">
-          <div className="menu-grid">
-            <div className="menu-copy">
-              <motion.div {...motionPresets.rise}>
-                <p className="eyebrow">{L("메뉴바", "Menu bar")}</p>
-                <h2>{L("설정 창 안 열고 메뉴바에서 바꿔요.", "Change it from the menu bar, no window needed.")}</h2>
-              </motion.div>
-              <ul className="feats">
-                {[
-                  [
-                    ["모니터마다 따로", "One per monitor"],
-                    [
-                      "모니터마다 다른 배경화면을 틀어요. Fit, Fill, Stretch도 모니터마다 기억해요.",
-                      "Each monitor gets its own wallpaper, and keeps its own Fit, Fill or Stretch.",
-                    ],
-                  ],
-                  [
-                    ["돌아가며 틀기", "Take turns"],
-                    ["30초에서 1시간마다 다음 배경화면으로 넘어가요. 섞어서 틀 수도 있어요.", "Move to the next wallpaper every 30 seconds up to every hour, in order or shuffled."],
-                  ],
-                  [
-                    ["화면 보호기", "Screen saver"],
-                    ["화면 보호기에서도 영상 배경화면이 움직여요.", "Video wallpapers keep moving in the screen saver."],
-                  ],
-                  [
-                    ["가려지면 멈추기", "Pause when covered"],
-                    ["켜 두면 창이 바탕화면을 덮는 동안 멈춰요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover it. Sound starts off."],
-                  ],
-                  [
-                    ["위젯 고칠 때도", "While you edit widgets"],
-                    [
-                      "macOS 26부터는 위젯을 고치는 동안에도 배경화면이 계속 움직여요.",
-                      "On macOS 26 and later, the wallpaper keeps moving while you edit widgets.",
-                    ],
-                  ],
-                ].map(([t, d], i) => (
-                  <motion.li key={i} {...motionPresets.item(i)}>
-                    <h3>{L(t[0], t[1])}</h3>
-                    <p>{L(d[0], d[1])}</p>
-                  </motion.li>
-                ))}
-              </ul>
-            </div>
-            <div className="menu-visual">
-              <MenuMock />
-            </div>
-          </div>
-        </section>
+        <Spaces />
 
         <section className="block" id="install">
           <motion.div className="install" {...motionPresets.rise}>
             <div className="install-text">
-              <p className="eyebrow">{L("설치", "Install")}</p>
               <h2>{L("받아서 옮기고, 한 줄만 붙여 넣으면 돼요.", "Download it, drag it in, paste one line.")}</h2>
               <ol className="install-steps">
                 <li>{L("DMG를 열고 앱을 응용 프로그램 폴더로 끌어 놓아요.", "Open the DMG and drag the app into Applications.")}</li>
@@ -329,33 +467,36 @@ export function WallpaperHome() {
                   "The app isn't notarized yet, because there's no paid Apple Developer account behind it. Skip this line and macOS says the app is damaged. Only run it on a DMG from this repo's Releases page.",
                 )}
               </p>
+              <div className="cta">
+                <a className="mac-btn mac-btn-blue" href={DMG} data-track="download_dmg">
+                  {L("DMG 내려받기", "Download the DMG")}
+                </a>
+                <a className="mac-btn mac-btn-plain" href={RELEASES}>
+                  {L("모든 릴리즈", "All releases")}
+                </a>
+              </div>
             </div>
             <div className="term">
-              <div className="term-bar" aria-hidden="true">
-                <i />
-                <i />
-                <i />
+              <div className="term-bar">
+                <span className="lights" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="term-title">Terminal</span>
               </div>
               <pre>
                 <code>
-                  <span className="prompt">$ </span>
+                  <span className="prompt">~ % </span>
                   {XATTR}
                 </code>
               </pre>
               <Copy text={XATTR} />
             </div>
           </motion.div>
-          <motion.div className="cta cta-center" {...motionPresets.rise}>
-            <a className="btn btn-lg" href={DMG} data-track="download_dmg">
-              {L("DMG 내려받기", "Download the DMG")}
-            </a>
-            <a className="btn btn-lg btn-quiet" href={RELEASES}>
-              {L("모든 릴리즈", "All releases")}
-            </a>
-          </motion.div>
         </section>
 
-        <section className="block narrow" id="faq">
+        <section className="block faq-block" id="faq">
           <motion.h2 {...motionPresets.rise}>{L("자주 묻는 질문", "Questions")}</motion.h2>
           <div className="faq">
             {[
@@ -418,7 +559,7 @@ export function WallpaperHome() {
         width={1180}
         brand={
           <Link className="foot-brand" href="/wallpaper" aria-label="Workshop Wallpaper Bridge">
-            <Glyph className="brand-glyph" />
+            <Glyph className="foot-glyph" />
             <span>Workshop Wallpaper Bridge</span>
           </Link>
         }
@@ -453,144 +594,190 @@ const PageStyle = createGlobalStyle<{ $scheme: "light" | "dark"; $lang: "ko" | "
 const Root = styled.div`
   ${wallCss}
 
+  --sf: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif;
   color: var(--ink);
   font: 16px/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
 
-  h1, h2, h3 { margin: 0; text-wrap: balance; }
+  h1, h2, h3 { margin: 0; font-family: var(--sf); text-wrap: balance; }
   p { margin: 0; text-wrap: pretty; }
   ul, ol { margin: 0; padding: 0; list-style: none; }
   code, pre { font-family: var(--mono); }
   img { display: block; max-width: 100%; }
-  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #79adff; outline-offset: 2px; border-radius: 6px; }
 
-  .skip { position: absolute; left: -999px; top: 8px; z-index: 30; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--page); }
+  .skip { position: absolute; left: -999px; top: 34px; z-index: 40; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--page); }
   .skip:focus { left: 8px; }
 
-  .top { position: sticky; top: 0; z-index: 20; background: var(--bar); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px); box-shadow: 0 1px 0 var(--line); }
-  .top-in { display: flex; align-items: center; justify-content: space-between; max-width: 1240px; height: 56px; margin: 0 auto; padding: 0 28px; }
-  .brand, .foot-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
-  .brand-glyph { width: 26px; height: 26px; color: var(--ink); flex: none; }
-  .nav { display: flex; align-items: center; gap: 2px; }
-  .nav > a:not(.btn), .nav .lang { padding: 6px 11px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
-  .nav > a:not(.btn):hover, .nav .lang:hover { color: var(--ink); background: var(--line); }
-  .nav .btn { margin-left: 8px; }
+  /* menu bar */
+  .mbar { position: fixed; inset: 0 0 auto; z-index: 30; display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 10px; font: 500 13.5px/1 var(--sf); color: var(--menu-ink); background: color-mix(in srgb, var(--page) 78%, transparent); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 0.5px 0 var(--line-2); transition: background 0.25s, color 0.25s; }
+  .mbar[data-over] { color: #fff; background: rgb(18 20 24 / 0.32); box-shadow: none; }
+  .mbar-left, .mbar-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  .mbar-home { display: inline-flex; align-items: center; gap: 9px; padding: 0 10px 0 6px; height: 24px; color: inherit; text-decoration: none; white-space: nowrap; }
+  .mbar-home b { font-weight: 700; }
+  .mbar-glyph { width: 17px; height: 17px; color: currentColor; }
+  .mi { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-decoration: none; white-space: nowrap; cursor: default; }
+  a.mi, button.mi { cursor: pointer; }
+  a.mi:hover, button.mi:hover, .mi[aria-expanded="true"] { background: rgb(127 127 127 / 0.28); }
+  .mi-strong { font-weight: 700; }
+  .mi-icon { padding: 0 8px; }
+  .bar-icon { width: 19px; height: 15px; }
+  .clock { font-variant-numeric: tabular-nums; }
+  .drop { position: relative; }
+  .drop-menu { position: absolute; top: 29px; right: -60px; width: 330px; color: var(--menu-ink); font-weight: 400; }
+  .drop-menu ul { background: var(--win); }
 
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: filter 0.15s, background 0.15s; }
-  .btn:hover { filter: brightness(1.08); }
-  .btn-sm { height: 32px; padding: 0 14px; font-size: 13.5px; }
-  .btn-lg { height: 50px; padding: 0 24px; font-size: 16px; }
-  .btn-quiet { background: var(--line); color: var(--ink); }
-  .btn-quiet:hover { background: var(--line-2); filter: none; }
-  .btn-ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  /* hero */
+  .hero { position: relative; height: 100svh; min-height: 640px; max-height: 1100px; overflow: hidden; background: #000; color: #fff; }
+  .hero-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+  .hero-shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / 0.66) 0%, rgb(0 0 0 / 0.28) 38%, transparent 62%); }
+  .hero-in { position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); max-width: 860px; }
+  .hero h1 { font-size: clamp(42px, 6.6vw, 104px); font-weight: 300; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 2px 30px rgb(0 0 0 / 0.35); }
+  &[data-lang="ko"] .hero h1 { font-weight: 300; line-height: 1.14; letter-spacing: -0.03em; }
+  .what { margin-top: 26px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); font-weight: 500; }
+  .lede { margin-top: 6px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); color: rgb(255 255 255 / 0.74); }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .mac-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 9px; background: rgb(255 255 255 / 0.16); color: #fff; font: 500 15px var(--sf); text-decoration: none; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25); }
+  .mac-btn:hover { background: rgb(255 255 255 / 0.24); }
+  .mac-btn-blue { background: #2f6fe4; box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.3); }
+  .mac-btn-blue:hover { background: #3b7af0; }
+  .hero-meta { position: absolute; right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); text-align: right; font: 13px/1.7 var(--sf); color: rgb(255 255 255 / 0.62); }
 
-  main { overflow: clip; }
+  /* spaces */
+  .spaces { padding: clamp(72px, 9vw, 120px) clamp(12px, 3vw, 40px) 0; }
+  .mc { display: flex; justify-content: center; gap: clamp(10px, 1.6vw, 22px); max-width: 1320px; margin: 0 auto 22px; overflow-x: auto; scrollbar-width: none; }
+  .mc::-webkit-scrollbar { display: none; }
+  .mc-space { display: flex; flex-direction: column; align-items: center; gap: 9px; flex: none; padding: 4px; border: 0; background: none; color: var(--ink-2); font: 500 12.5px var(--sf); cursor: pointer; }
+  .mc-thumb { position: relative; display: block; width: clamp(120px, 13vw, 176px); aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2); transition: box-shadow 0.2s, transform 0.2s; }
+  .mc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .mc-space:hover .mc-thumb { transform: translateY(-2px); }
+  .mc-space[aria-selected="true"] { color: var(--ink); }
+  .mc-space[aria-selected="true"] .mc-thumb { box-shadow: 0 0 0 2.5px var(--thumb-ring); }
+  .tw { position: absolute; border-radius: 3px; background: var(--win); box-shadow: 0 0 0 0.5px var(--line-2); }
+  .tw.a { left: 9%; top: 34%; width: 34%; height: 44%; }
+  .tw.b { left: 47%; top: 24%; width: 26%; height: 50%; }
+  .tw.c { left: 77%; top: 40%; width: 16%; height: 34%; }
+  .mc-name { white-space: nowrap; }
 
-  .hero { max-width: 1240px; margin: 0 auto; padding: clamp(64px, 9vw, 120px) 28px 0; text-align: center; }
-  .meta { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 28px; }
-  .meta span { padding: 5px 11px; border-radius: 999px; background: var(--line); color: var(--ink-2); font-size: 13px; font-weight: 500; }
-  .hero h1 { font-family: var(--display); font-size: clamp(38px, 6vw, 78px); font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; }
-  &[data-lang="ko"] .hero h1 { line-height: 1.14; letter-spacing: -0.035em; }
-  .what { max-width: 32em; margin: 26px auto 0; font-size: clamp(17px, 1.5vw, 20px); font-weight: 500; color: var(--ink); }
-  .lede { max-width: 32em; margin: 8px auto 34px; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); }
-  .fine { margin-top: 16px; font-size: 13.5px; color: var(--ink-3); }
-  .stage { max-width: 1120px; margin: clamp(56px, 7vw, 88px) auto 0; }
+  .desk-frame { position: relative; max-width: 1320px; margin: 0 auto; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .desk { min-height: 580px; color: var(--ink); }
+  .desk-grid { padding: clamp(28px, 4vw, 56px); }
+  .desk-head { max-width: 720px; }
+  .desk h2 { font-size: clamp(30px, 3.6vw, 52px); font-weight: 300; line-height: 1.1; letter-spacing: -0.03em; }
+  &[data-lang="ko"] .desk h2 { font-weight: 400; line-height: 1.24; letter-spacing: -0.025em; }
+  .desk-head > p { margin-top: 14px; max-width: 36em; font-size: 17px; color: var(--ink-2); }
 
-  .block { max-width: 1180px; margin: 0 auto; padding: clamp(96px, 12vw, 160px) 28px 0; }
-  .block.narrow { max-width: 820px; }
-  .head { max-width: 760px; margin-bottom: 48px; }
-  .eyebrow { margin-bottom: 14px; color: var(--accent); font-size: 14px; font-weight: 600; }
-  .block h2 { font-family: var(--display); font-size: clamp(32px, 3.8vw, 52px); font-weight: 700; line-height: 1.08; letter-spacing: -0.04em; }
-  &[data-lang="ko"] .block h2 { line-height: 1.22; letter-spacing: -0.03em; }
-  .sub { margin-top: 18px; max-width: 36em; font-size: 18px; color: var(--ink-2); }
-
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: s; }
-  .step { display: flex; flex-direction: column; gap: 10px; padding: 28px; border-radius: 22px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-  .step .n { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 8px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px var(--mono); }
-  .step h3 { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
-  .step > p { color: var(--ink-2); font-size: 15px; }
-  .step > :last-child { margin-top: auto; }
-  .paths { display: grid; gap: 8px; padding-top: 14px; }
-  .path { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--sunk); }
+  .wins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px; align-items: start; }
+  .wins-2 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .win { border-radius: 11px; background: var(--win); box-shadow: var(--win-edge); overflow: hidden; }
+  .win:nth-child(2) { margin-top: 28px; }
+  .win:nth-child(3) { margin-top: 10px; }
+  .wins-2 .win:nth-child(2) { margin-top: 44px; }
+  .win-bar { position: relative; display: flex; align-items: center; height: 30px; padding: 0 12px; background: var(--win-bar); border-bottom: 0.5px solid var(--line); }
+  .lights { display: flex; gap: 7px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .win-title { position: absolute; left: 70px; right: 70px; text-align: center; font: 600 12.5px var(--sf); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win-body { display: grid; gap: 12px; padding: 18px; font-size: 15px; }
+  .win-body > p { color: var(--ink-2); }
+  .win-body h3 { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; }
+  .win-body .note { font-size: 13.5px; color: var(--ink-3); }
+  .path { display: grid; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--sunk); }
   .path .tag { font-size: 12px; font-weight: 600; color: var(--ink-3); }
-  .path code { font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
-  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 18px 14px; border-radius: 12px; background: var(--sunk); }
-  .mbtn { padding: 4px 11px; border-radius: 6px; background: var(--panel); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 1px rgb(0 0 0 / 0.08); font-size: 13px; font-weight: 500; }
+  .path code { font-size: 12.5px; overflow-wrap: anywhere; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mbtn { padding: 4px 11px; border-radius: 6px; background: var(--page); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 1px rgb(0 0 0 / 0.08); font: 500 13px var(--sf); }
   .mbtn-blue { background: #2f6fe4; color: #fff; box-shadow: none; }
-  .arrow { color: var(--ink-3); font-size: 13px; }
+  .formats li { display: grid; gap: 6px; padding: 12px 0; border-bottom: 0.5px solid var(--line); }
+  .formats li:first-child { padding-top: 0; }
+  .formats li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .exts { display: flex; flex-wrap: wrap; gap: 5px; }
+  .exts code { padding: 2px 7px; border-radius: 5px; background: var(--sunk); font-size: 13px; }
+  .formats p { color: var(--ink-2); font-size: 14.5px; }
 
-  .formats { border-top: 1px solid var(--line); }
-  .formats li { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) auto; align-items: center; gap: 28px; padding: 24px 4px; border-bottom: 1px solid var(--line); }
-  .exts { display: flex; flex-wrap: wrap; gap: 6px; }
-  .exts code { padding: 4px 9px; border-radius: 7px; background: var(--sunk); font-size: 14px; }
-  .formats p { color: var(--ink-2); }
-  .res { justify-self: end; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .desk-video { position: relative; height: 100%; min-height: 580px; color: #fff; }
+  .desk-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .desk-caption { position: absolute; left: clamp(20px, 4vw, 56px); bottom: clamp(24px, 4vw, 52px); max-width: 520px; padding: 22px 24px; border-radius: 14px; background: rgb(18 20 24 / 0.55); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
+  .desk-caption h2 { color: #fff; font-size: clamp(26px, 2.6vw, 38px); }
+  .desk-caption p { margin-top: 10px; color: rgb(255 255 255 / 0.78); font-size: 15.5px; }
+  .desk-caption .eyebrow { margin: 0 0 8px; color: #9cc2ff; font-size: 13px; font-weight: 600; }
 
-  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; margin-top: 72px; }
-  .split-text h3 { font-family: var(--display); font-size: clamp(22px, 2vw, 28px); font-weight: 650; letter-spacing: -0.025em; line-height: 1.25; }
-  .split-text p { margin-top: 14px; color: var(--ink-2); }
-  .split-text .note { font-size: 14.5px; color: var(--ink-3); }
-  .panel-box { padding: 32px; border-radius: 22px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .desk-menu { min-height: 580px; }
+  .mini-bar { display: flex; justify-content: space-between; align-items: center; height: 28px; padding: 0 14px; background: color-mix(in srgb, var(--page) 55%, transparent); color: var(--ink); }
+  .mini-icon { display: grid; place-items: center; width: 34px; height: 22px; border-radius: 5px; background: rgb(127 127 127 / 0.28); margin-right: 290px; }
+  .desk-menu-in { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 48px; padding: 0 clamp(28px, 4vw, 56px) clamp(28px, 4vw, 56px); }
+  .desk-menu-in .desk-head { padding-top: clamp(28px, 4vw, 56px); }
+  .desk-menu-shot { padding-top: 2px; }
+  .feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 28px; margin-top: 36px; }
+  .feats h3 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .feats p { margin-top: 5px; color: var(--ink-2); font-size: 14.5px; }
 
-  .touch-in { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 64px; align-items: center; }
-  .cube { width: 100%; aspect-ratio: 800 / 500; object-fit: cover; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line), var(--shadow); background: #000; }
-
-  .menu-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 72px; align-items: start; }
-  .feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; margin-top: 44px; }
-  .feats h3 { font-size: 16.5px; font-weight: 650; letter-spacing: -0.01em; }
-  .feats p { margin-top: 6px; color: var(--ink-2); font-size: 15px; }
-  .menu-visual { position: sticky; top: 96px; display: flex; justify-content: flex-end; padding: 22px; border-radius: 26px; background: var(--sunk); }
-
+  /* install, faq */
+  .block { max-width: 1180px; margin: 0 auto; padding: clamp(96px, 12vw, 150px) 28px 0; }
+  .block h2 { font-size: clamp(32px, 3.8vw, 54px); font-weight: 300; line-height: 1.1; letter-spacing: -0.03em; }
+  &[data-lang="ko"] .block h2 { font-weight: 400; line-height: 1.24; letter-spacing: -0.025em; }
   .install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
   .install-steps { display: grid; gap: 10px; margin-top: 26px; counter-reset: i; }
   .install-steps li { counter-increment: i; display: flex; gap: 12px; font-size: 16.5px; }
   .install-steps li::before { content: counter(i); flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: var(--line); font: 600 12px var(--mono); color: var(--ink-2); }
-  .why { margin-top: 22px; font-size: 14.5px; color: var(--ink-3); }
-  .term { position: relative; border-radius: 16px; background: var(--term); color: var(--term-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), var(--shadow); overflow: hidden; }
-  .term-bar { display: flex; gap: 7px; padding: 13px 14px; }
-  .term-bar i { width: 11px; height: 11px; border-radius: 50%; background: rgb(255 255 255 / 0.16); }
-  .term pre { margin: 0; padding: 8px 22px 30px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .prompt { color: #79adff; }
-  .copy { position: absolute; top: 8px; right: 10px; padding: 5px 11px; border: 0; border-radius: 7px; background: rgb(255 255 255 / 0.1); color: var(--term-ink); font: 500 12.5px var(--font); cursor: pointer; }
+  .why { margin-top: 20px; font-size: 14.5px; color: var(--ink-3); }
+  .install .mac-btn-plain { background: var(--line); color: var(--ink); box-shadow: none; backdrop-filter: none; }
+  .install .mac-btn-plain:hover { background: var(--line-2); }
+  .term { position: relative; border-radius: 11px; background: var(--term); color: var(--term-ink); box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.4), var(--shadow); overflow: hidden; }
+  .term-bar { position: relative; display: flex; align-items: center; height: 30px; padding: 0 12px; background: #24262b; }
+  .term-title { position: absolute; left: 0; right: 0; text-align: center; font: 600 12.5px var(--sf); color: rgb(255 255 255 / 0.55); pointer-events: none; }
+  .term pre { margin: 0; padding: 16px 20px 30px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .prompt { color: #8fd18f; }
+  .copy { position: absolute; top: 4px; right: 8px; padding: 3px 10px; border: 0; border-radius: 7px; background: rgb(255 255 255 / 0.1); color: var(--term-ink); font: 500 12.5px var(--font); cursor: pointer; }
   .copy:hover { background: rgb(255 255 255 / 0.18); }
-  .cta-center { margin-top: 56px; }
 
-  .faq { margin-top: 36px; border-top: 1px solid var(--line); }
+  .faq-block { max-width: 820px; }
+  .faq { margin-top: 32px; border-top: 1px solid var(--line); }
   .faq details { border-bottom: 1px solid var(--line); }
-  .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 2px; font-size: 17.5px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; list-style: none; }
+  .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 2px; font: 500 17.5px var(--sf); letter-spacing: -0.01em; cursor: pointer; list-style: none; }
   .faq summary::-webkit-details-marker { display: none; }
   .faq summary svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s; }
   .faq details[open] summary svg { transform: rotate(180deg); }
-  .faq details p { padding: 0 2px 24px; max-width: 40em; color: var(--ink-2); }
+  .faq details p { padding: 0 2px 22px; max-width: 40em; color: var(--ink-2); }
 
-  footer { margin-top: clamp(96px, 12vw, 160px); }
+  .foot-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .foot-glyph { width: 26px; height: 26px; color: var(--ink); }
+  footer { margin-top: clamp(96px, 12vw, 150px); }
 
-  @media (max-width: 1040px) {
-    .steps { grid-template-columns: 1fr; }
-    .step > :last-child { margin-top: 8px; }
-    .menu-grid { grid-template-columns: 1fr; gap: 40px; }
-    .menu-visual { position: static; justify-content: center; }
+  @media (max-width: 1080px) {
+    .wins { grid-template-columns: 1fr 1fr; }
+    .wins .win:nth-child(n) { margin-top: 0; }
+    .desk-menu-in { grid-template-columns: 1fr; }
+    .mini-icon { margin-right: 20px; }
+    .desk-menu-shot { order: -1; justify-self: end; width: 100%; max-width: 360px; }
+    .desk-menu-in .desk-head { padding-top: 0; }
   }
-  @media (max-width: 960px) {
-    .top-in { padding: 0 20px; }
+  @media (max-width: 860px) {
     .hide-md { display: none; }
-    .split, .touch-in, .install { grid-template-columns: 1fr; gap: 36px; }
-    .formats li { grid-template-columns: 1fr auto; gap: 10px 20px; }
-    .formats p { grid-column: 1 / -1; grid-row: 2; }
-    .res { grid-row: 1; grid-column: 2; }
+    .wins, .wins-2 { grid-template-columns: 1fr; }
+    .install { grid-template-columns: 1fr; gap: 32px; }
+    .hero-meta { display: none; }
   }
   @media (max-width: 720px) {
     .hide-sm { display: none; }
-    .brand span { display: none; }
+    .mbar-home b { display: none; }
+    .clock { display: none; }
+    .drop-menu { right: -8px; width: min(330px, calc(100vw - 16px)); }
   }
   @media (max-width: 640px) {
-    .hero, .block { padding-left: 18px; padding-right: 18px; }
-    .block { padding-top: 88px; }
+    .hero { min-height: 600px; }
+    .hero-clip { object-position: 38% 100%; }
+    .hero-shade { background: linear-gradient(0deg, rgb(0 0 0 / 0.86) 0%, rgb(0 0 0 / 0.6) 50%, rgb(0 0 0 / 0.1) 78%); }
+    .hero h1, &[data-lang="ko"] .hero h1 { font-weight: 400; }
+    .mc { justify-content: flex-start; }
+    .desk, .desk-video, .desk-menu { min-height: 560px; }
+    .desk-video { min-height: 620px; }
+    .desk-caption { left: 12px; right: 12px; bottom: 12px; padding: 18px; }
     .feats { grid-template-columns: 1fr; }
-    .step { padding: 22px; }
-    .panel-box { padding: 22px; }
-    .menu-visual { padding: 14px; }
-    .lede br { display: none; }
+    .block { padding-left: 18px; padding-right: 18px; }
+  }
+  @media (max-width: 380px) {
+    .hide-xs { display: none; }
   }
 `;

@@ -24,6 +24,13 @@ export const wallLight = {
   "term": "#101216",
   "term-ink": "#e7e9ee",
   "shadow": "0 40px 90px -40px rgb(18 28 52 / 0.45)",
+  "desk-1": "#c6d5e6",
+  "desk-2": "#e2d3da",
+  "desk-4": "#d3dae2",
+  "win": "#f8f8f9",
+  "win-bar": "#ebebee",
+  "win-edge": "0 0 0 0.5px rgb(0 0 0 / 0.16), 0 18px 40px -18px rgb(20 28 48 / 0.35)",
+  "thumb-ring": "#2f6fe4",
 };
 
 export const wallDark: Partial<typeof wallLight> = {
@@ -49,6 +56,13 @@ export const wallDark: Partial<typeof wallLight> = {
   "menu-edge": "0 0 0 0.5px rgb(255 255 255 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.6), 0 22px 60px -12px rgb(0 0 0 / 0.6)",
   "term": "#0d0f13",
   "shadow": "0 40px 90px -40px rgb(0 0 0 / 0.8)",
+  "desk-1": "#172636",
+  "desk-2": "#2a1d24",
+  "desk-4": "#1b2129",
+  "win": "#1d1f23",
+  "win-bar": "#25272c",
+  "win-edge": "0 0 0 0.5px rgb(255 255 255 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.5), 0 18px 40px -18px rgb(0 0 0 / 0.7)",
+  "thumb-ring": "#ffffff",
 };
 
 export const wall = { light: wallLight, dark: { ...wallLight, ...wallDark } };

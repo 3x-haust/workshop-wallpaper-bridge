@@ -1,5 +1,5 @@
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 
 import { ease, usePrefs, type Lang } from "@axolotl/kit";
@@ -53,38 +53,6 @@ export function Clip({ src, poster, label, className }: { src: string; poster: s
   return <video ref={ref} className={className} src={src} poster={poster} muted loop playsInline preload="metadata" aria-label={label} />;
 }
 
-export function Display({ src, poster, label, children }: { src: string; poster: string; label: string; children?: ReactNode }) {
-  return (
-    <Screen>
-      <div className="bezel">
-        <Clip className="glass" src={src} poster={poster} label={label} />
-      </div>
-      {children}
-    </Screen>
-  );
-}
-
-const Screen = styled.figure`
-  position: relative;
-  margin: 0;
-  isolation: isolate;
-
-  .bezel {
-    padding: clamp(6px, 0.9vw, 12px);
-    border-radius: clamp(14px, 2vw, 26px);
-    background: var(--bezel);
-    box-shadow: inset 0 0 0 1px var(--bezel-edge), var(--shadow);
-  }
-  .glass {
-    display: block;
-    width: 100%;
-    aspect-ratio: 960 / 624;
-    object-fit: cover;
-    border-radius: clamp(8px, 1.2vw, 15px);
-    background: #000;
-  }
-`;
-
 type Row =
   | { kind: "item"; ko: string; en: string; check?: boolean; sub?: [string, string]; key?: boolean }
   | { kind: "line" };
@@ -113,30 +81,35 @@ const rows: Row[] = [
   { kind: "item", ko: "종료", en: "Quit" },
 ];
 
-export function MenuMock() {
+export function BarIcon({ className = "bar-icon" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+      <path d="M6.2 1.6 17.6 3.4a1.4 1.4 0 0 1 1.2 1.6l-1.3 8.1" />
+      <rect x="1.2" y="4.2" width="13.6" height="10.2" rx="1.6" />
+      <path d="m1.6 12.4 3.9-3.6 2.8 2.4 2.2-1.7 3.9 3.2" />
+      <circle cx="10.6" cy="7.4" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function MenuMock({ bare = false }: { bare?: boolean }) {
   const L = useL();
   const reduce = useReducedMotion();
   return (
     <Menu
+      className={bare ? "bare" : undefined}
       role="img"
       aria-label={L("Workshop Wallpaper Bridge 메뉴바 메뉴", "The Workshop Wallpaper Bridge menu bar menu")}
-      initial={reduce ? false : { opacity: 0, y: -10, scale: 0.98 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, margin: "0px 0px -120px 0px" }}
-      transition={{ duration: 0.6, ease }}
+      initial={reduce ? false : bare ? { opacity: 0, y: -4 } : { opacity: 0, y: -10, scale: 0.98 }}
+      {...(bare ? { animate: { opacity: 1, y: 0 } } : { whileInView: { opacity: 1, y: 0, scale: 1 }, viewport: { once: true, margin: "0px 0px -120px 0px" } })}
+      transition={{ duration: bare ? 0.18 : 0.6, ease }}
     >
-      <div className="bar" aria-hidden="true">
-        <span className="clock">{L("오전 9:41", "9:41 AM")}</span>
-        <span className="icon on">
-          <Glyph className="mono" />
-        </span>
-      </div>
       <ul aria-hidden="true">
         {rows.map((r, i) =>
           r.kind === "line" ? (
             <li key={i} className="sep" />
           ) : (
-            <li key={i} className={r.key ? "hot" : undefined}>
+            <li key={i} className={r.key && !bare ? "hot" : undefined}>
               <span className="chk">{r.check ? "✓" : ""}</span>
               <span className="t">{L(r.ko, r.en)}</span>
               {r.sub && (
@@ -161,30 +134,9 @@ const Menu = styled(motion.div)`
   font: 13.5px/1.2 var(--font);
   color: var(--menu-ink);
 
-  .bar {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 14px;
-    height: 30px;
-    padding: 0 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink-2);
-  }
-  .icon {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 24px;
-    border-radius: 6px;
-  }
-  .icon.on { background: var(--line-2); }
-  .mono { width: 18px; height: 18px; color: var(--ink); }
-  .clock { order: 2; }
 
   ul {
-    margin: 6px 0 0 auto;
+    margin: 0 0 0 auto;
     padding: 5px;
     border-radius: 12px;
     background: var(--menu);
@@ -201,8 +153,8 @@ const Menu = styled(motion.div)`
     border-radius: 6px;
     white-space: nowrap;
   }
-  li.hot { background: #2f6fe4; color: #fff; }
-  li.hot .val { color: rgb(255 255 255 / 0.85); }
+  li.hot, &.bare li:not(.sep):hover { background: #2f6fe4; color: #fff; }
+  li.hot .val, &.bare li:hover .val { color: rgb(255 255 255 / 0.85); }
   .chk { width: 18px; text-align: center; font-size: 12px; }
   .t { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .val { display: inline-flex; align-items: center; gap: 8px; margin-left: 18px; color: var(--menu-dim); }

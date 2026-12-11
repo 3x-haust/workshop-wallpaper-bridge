@@ -29,28 +29,41 @@ const onDark = uri(glyph("#5c6f8f"));
 const font = `-apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif`;
 const base = `*{margin:0;box-sizing:border-box}html,body{width:100%;height:100%}body{font-family:${font};-webkit-font-smoothing:antialiased}`;
 
+const fam = font.replace(/"/g, "'");
+const bar = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M6.2 1.6 17.6 3.4a1.4 1.4 0 0 1 1.2 1.6l-1.3 8.1"/><rect x="1.2" y="4.2" width="13.6" height="10.2" rx="1.6"/><path d="m1.6 12.4 3.9-3.6 2.8 2.4 2.2-1.7 3.9 3.2"/><circle cx="10.6" cy="7.4" r="1" fill="currentColor" stroke="none"/></svg>`;
+const white = uri(glyph("#ffffff").replace('fill="url(#b)"', 'fill="#ffffff" fill-opacity=".9"').replace('fill="url(#s)" opacity=".9"', 'fill="#1b2433" opacity=".5"').replace('fill="#fff" opacity=".92"', 'fill="#1b2433" opacity=".5"'));
+const menuBar = (iconX) => `<div style="position:absolute;inset:0 0 auto;height:30px;display:flex;align-items:center;gap:20px;padding:0 14px;background:rgb(18 20 24 / .45);backdrop-filter:blur(20px);color:#fff;font:500 14px ${fam}">
+  <span style="display:flex;align-items:center;gap:9px"><img src="${white}" style="width:17px"><b>Workshop Wallpaper Bridge</b></span><span>쓰는 법</span><span>설치</span><span>질문</span>
+  <span style="position:absolute;left:${iconX}px;top:3px;width:36px;height:24px;border-radius:5px;background:rgb(255 255 255 / .22);display:grid;place-items:center">${bar}</span>
+  <span style="position:absolute;right:14px">12월 11일 (금) 오후 9:41</span>
+</div>`;
+const rows = [["설정 열기"], 0, ["화면", "연결된 모든 화면"], ["디스플레이", "Fill"], ["화면 식별"], ["선택 화면 정지"], 0, ["월페이퍼 직접 조작", "", 1], ["바탕화면 아이콘과 위젯 가리기"], ["로그인 시 열기", "", 1], ["다른 앱에 가려지면 자동 일시정지"], ["화면 보호기 애니메이션", "", 1], ["재생 정지"], 0, ["라이브러리 순환 재생", "", 1, 1], ["무작위 순환", "", 1], ["다음 월페이퍼"], ["순환 간격", "5분"], 0, ["종료"]];
+const menu = (dark, left) => {
+  const ink = dark ? "#eceef2" : "#1d1e22";
+  const dim = dark ? "rgb(236 238 242 / .45)" : "rgb(29 30 34 / .42)";
+  const line = dark ? "rgb(255 255 255 / .1)" : "rgb(0 0 0 / .1)";
+  const items = rows.map((r) => r === 0
+    ? `<div style="height:1px;margin:5px 10px;background:${line}"></div>`
+    : `<div style="display:flex;align-items:center;height:24px;padding:0 10px 0 4px;border-radius:6px;${r[3] ? "background:#2f6fe4;color:#fff" : ""}"><span style="width:18px;text-align:center;font-size:12px">${r[2] ? "✓" : ""}</span><span style="flex:1">${r[0]}</span>${r[1] ? `<span style="color:${r[3] ? "#fff" : dim}">${r[1]} ›</span>` : ""}</div>`).join("");
+  return `<div style="position:absolute;left:${left}px;top:33px;width:320px;padding:5px;border-radius:12px;background:${dark ? "#26272c" : "#f4f4f6"};color:${ink};font:13.5px/1.2 ${fam};box-shadow:0 0 0 .5px ${dark ? "rgb(255 255 255 / .16)" : "rgb(0 0 0 / .18)"},0 22px 60px -12px rgb(0 0 0 / .5)">${items}</div>`;
+};
+const shade = `<div style="position:absolute;inset:0;background:linear-gradient(0deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .3) 40%, transparent 65%)"></div>`;
+const scene = (w, h) => `<img src="${poster}" style="position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:cover;object-position:50% 100%">`;
+
 const tmp = mkdtempSync(join(tmpdir(), "wallpaper-site-"));
 const jobs = [
   ["public/icon-32.png", 32, 32, 1, `<body style="display:grid;place-items:center"><img src="${uri(glyph("#8fa6c8"))}" style="width:32px"></body>`],
-  ["public/icon-180.png", 180, 180, 1, `<body style="background:linear-gradient(165deg,#1c2433,#0b0e13);display:grid;place-items:center"><img src="${onDark}" style="width:122px"></body>`],
+  ["public/icon-180.png", 180, 180, 1, `<body style="background:#151a22;display:grid;place-items:center"><img src="${onDark}" style="width:122px"></body>`],
   [
     "public/og/home.png",
     1200,
     630,
     1,
-    `<body style="background:#0a0c0f;color:#eff1f4;position:relative;overflow:hidden">
-      <div style="position:absolute;left:560px;top:92px;width:760px;padding:12px;border-radius:24px;background:#050608;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .1),0 40px 90px -30px #000">
-        <img src="${poster}" style="display:block;width:100%;border-radius:13px">
-      </div>
-      <div style="position:absolute;left:72px;top:72px;bottom:72px;width:460px;display:flex;flex-direction:column;justify-content:space-between">
-        <div style="display:flex;align-items:center;gap:14px">
-          <img src="${onDark}" style="width:52px">
-          <b style="font-size:24px;letter-spacing:-0.01em;line-height:1.15">Workshop<br>Wallpaper Bridge</b>
-        </div>
-        <div>
-          <p style="font-size:54px;font-weight:700;letter-spacing:-0.04em;line-height:1.18">맥으로 옮겨도<br>배경화면은<br>그대로예요.</p>
-          <p style="margin-top:22px;font-size:22px;color:#9ca3ae">Wallpaper Engine 배경화면을 맥에서 틀어 주는 무료 앱이에요.</p>
-        </div>
+    `<body style="position:relative;overflow:hidden;background:#000;color:#fff">
+      ${scene(1200, 630)}${shade}${menuBar(880)}
+      <div style="position:absolute;left:64px;bottom:58px">
+        <p style="font:300 76px/1.1 ${fam};letter-spacing:-0.03em;text-shadow:0 2px 30px rgb(0 0 0 / .35)">맥으로 옮겨도<br>배경화면은 그대로예요.</p>
+        <p style="margin-top:20px;font:500 22px ${fam};color:rgb(255 255 255 / .8)">Wallpaper Engine 배경화면을 맥에서 틀어 주는 무료 앱이에요.</p>
       </div>
     </body>`,
   ],
@@ -59,7 +72,7 @@ const jobs = [
     1080,
     700,
     2,
-    `<body style="background:#000"><img src="${poster}" style="display:block;width:1080px;height:700px;object-fit:cover"></body>`,
+    `<body style="position:relative;overflow:hidden;background:#000">${scene(1080, 700)}${menuBar(640)}${menu(scheme === "dark", 470)}</body>`,
   ]),
 ];
 
