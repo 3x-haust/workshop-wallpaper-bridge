@@ -764,7 +764,12 @@ const Root = styled.div`
     .hide-sm { display: none; }
     .mbar-home b { display: none; }
     .clock { display: none; }
-    .drop-menu { right: -8px; width: min(330px, calc(100vw - 16px)); }
+    .drop-menu { right: 0; width: min(330px, calc(100vw - 16px)); }
+    .mbar { height: calc(30px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); }
+    .mbar-home { position: relative; padding: 0 14px 0 13px; }
+    a.mi, button.mi { position: relative; padding: 0 13px; }
+    .mi-icon { padding: 0 12.5px; }
+    .mbar-home::after, a.mi::after, button.mi::after { content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 44px; }
   }
   @media (max-width: 640px) {
     .hero { min-height: 600px; }
@@ -776,7 +781,20 @@ const Root = styled.div`
     .desk-video { min-height: 620px; }
     .desk-caption { left: 12px; right: 12px; bottom: 12px; padding: 18px; }
     .feats { grid-template-columns: 1fr; }
-    .block { padding-left: 18px; padding-right: 18px; }
+    .block { padding: 80px 18px 0; }
+    .mac-btn { height: 44px; }
+    .desk-grid { padding: 26px 16px 16px; }
+    .desk-head > p { font-size: 16.5px; }
+    .wins { gap: 14px; margin-top: 28px; }
+    .win-body { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .win-title { left: 68px; right: 12px; text-align: left; }
+    .desk-menu-in { gap: 32px; padding: 0 18px 26px; }
+    .feats { gap: 22px; margin-top: 28px; }
+    .formats p, .feats p, .why { font-size: 15px; }
+    .copy::after { content: ""; position: absolute; inset: -4px -6px -18px; }
+    .foot-brand { position: relative; }
+    .foot-brand::after { content: ""; position: absolute; inset: -9px 0; }
+    footer { margin-top: 64px; }
   }
   @media (max-width: 380px) {
     .hide-xs { display: none; }

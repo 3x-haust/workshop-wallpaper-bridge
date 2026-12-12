@@ -202,6 +202,12 @@ const Progress = styled.div`
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track { height: 4px; border-radius: 4px; background: rgb(255 255 255 / 0.1); overflow: hidden; }
   .fill { height: 100%; border-radius: 4px; background: #79adff; }
+
+  @media (max-width: 640px) {
+    .row { align-items: flex-start; }
+    .dot { margin-top: 4.5px; }
+    .label { white-space: normal; }
+  }
 `;
 
 export function LoopBar() {
