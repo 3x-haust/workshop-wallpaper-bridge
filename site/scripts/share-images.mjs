@@ -27,7 +27,8 @@ const poster = asset("src/assets/desktop-poster.webp");
 const onDark = uri(glyph("#5c6f8f"));
 
 const font = `-apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif`;
-const base = `*{margin:0;box-sizing:border-box}html,body{width:100%;height:100%}body{font-family:${font};-webkit-font-smoothing:antialiased}`;
+const hahmlet = `@font-face{font-family:Hahmlet;src:url(data:font/woff2;base64,${readFileSync(join(site, "public/fonts/hahmlet.woff2")).toString("base64")}) format("woff2");font-weight:100 900}`;
+const base = `${hahmlet}*{margin:0;box-sizing:border-box}html,body{width:100%;height:100%}body{font-family:${font};-webkit-font-smoothing:antialiased}`;
 
 const fam = font.replace(/"/g, "'");
 const bar = `<svg viewBox="0 0 20 16" width="19" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M6.2 1.6 17.6 3.4a1.4 1.4 0 0 1 1.2 1.6l-1.3 8.1"/><rect x="1.2" y="4.2" width="13.6" height="10.2" rx="1.6"/><path d="m1.6 12.4 3.9-3.6 2.8 2.4 2.2-1.7 3.9 3.2"/><circle cx="10.6" cy="7.4" r="1" fill="currentColor" stroke="none"/></svg>`;
@@ -47,7 +48,7 @@ const menu = (dark, left) => {
     : `<div style="display:flex;align-items:center;height:24px;padding:0 10px 0 4px;border-radius:6px;${r[3] ? "background:#2f6fe4;color:#fff" : ""}"><span style="width:18px;text-align:center;font-size:12px">${r[2] ? "✓" : ""}</span><span style="flex:1">${r[0]}</span>${r[1] ? `<span style="color:${r[3] ? "#fff" : dim}">${r[1]} ›</span>` : ""}</div>`).join("");
   return `<div style="position:absolute;left:${left}px;top:33px;width:320px;padding:5px;border-radius:12px;background:${dark ? "#26272c" : "#f4f4f6"};color:${ink};font:13.5px/1.2 ${fam};box-shadow:0 0 0 .5px ${dark ? "rgb(255 255 255 / .16)" : "rgb(0 0 0 / .18)"},0 22px 60px -12px rgb(0 0 0 / .5)">${items}</div>`;
 };
-const shade = `<div style="position:absolute;inset:0;background:linear-gradient(0deg, rgb(0 0 0 / .7) 0%, rgb(0 0 0 / .3) 40%, transparent 65%)"></div>`;
+const shade = `<div style="position:absolute;inset:0;background:radial-gradient(110% 100% at 0% 100%, rgb(0 0 0 / .8) 0%, rgb(0 0 0 / .58) 38%, rgb(0 0 0 / .2) 64%, transparent 80%),linear-gradient(0deg, rgb(0 0 0 / .4) 0%, transparent 34%)"></div>`;
 const scene = (w, h) => `<img src="${poster}" style="position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:cover;object-position:50% 40%">`;
 
 const tmp = mkdtempSync(join(tmpdir(), "wallpaper-site-"));
@@ -61,9 +62,9 @@ const jobs = [
     1,
     `<body style="position:relative;overflow:hidden;background:#000;color:#fff">
       ${scene(1200, 630)}${shade}${menuBar(880)}
-      <div style="position:absolute;left:64px;bottom:58px">
-        <p style="font:300 76px/1.1 ${fam};letter-spacing:-0.03em;text-shadow:0 2px 30px rgb(0 0 0 / .35)">맥에서도 월페이퍼 엔진,<br>이제 돼요.</p>
-        <p style="margin-top:20px;font:500 22px ${fam};color:rgb(255 255 255 / .8)">윈도우에서 쓰던 배경화면을 맥에서 그대로 틀어 주는 무료 앱이에요.</p>
+      <div style="position:absolute;left:78px;bottom:56px;font-family:Hahmlet,${fam};text-shadow:0 1px 2px rgb(0 0 0 / .3),0 2px 28px rgb(0 0 0 / .45)">
+        <p style="position:relative;font-size:62px;font-weight:300;line-height:1.16;letter-spacing:-0.012em"><span style="position:absolute;right:100%;padding-right:.06em">“</span>맥에서는 월페이퍼 엔진<br>못 쓰잖아.”</p>
+        <p style="margin-top:22px;font-size:32px;font-weight:600;line-height:1.3">이 말이 싫어서 만들었습니다.</p>
       </div>
     </body>`,
   ],

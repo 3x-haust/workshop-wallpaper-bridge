@@ -135,11 +135,11 @@ function Spaces() {
       body: (
         <div className="desk-grid">
           <div className="desk-head">
-            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That's the setup.")}</h2>
+            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That’s the setup.")}</h2>
             <p>
               {L(
-                "복사해 온 폴더는 그대로 둬요. 앱은 맥 안에 사본을 따로 만들어서 틀어요.",
-                "The folder you copied stays as it is. The app keeps its own copy on your Mac and plays that.",
+                "원본 폴더는 건드리지 않아요. 앱이 맥 안에 사본을 따로 만들어서 틀어요.",
+                "Your copied folder stays untouched. The app keeps its own copy on your Mac and plays that.",
               )}
             </p>
           </div>
@@ -292,12 +292,10 @@ function Spaces() {
                 {[
                   [["모니터마다 따로", "One per monitor"], ["모니터마다 다른 배경화면을 틀어요. Fit, Fill, Stretch도 모니터마다 기억해요.", "Each monitor gets its own wallpaper, and keeps its own Fit, Fill or Stretch."]],
                   [["돌아가며 틀기", "Take turns"], ["30초에서 1시간마다 다음 배경화면으로 넘어가요. 섞어서 틀 수도 있어요.", "Move to the next wallpaper every 30 seconds up to every hour, in order or shuffled."]],
-                  [["화면 보호기", "Screen saver"], ["자리를 비울 때 잠가 둬도 화면 보호기에서 배경화면이 계속 움직여요.", "Lock your Mac and walk away. The screen saver keeps the wallpaper moving."]],
-                  [["가려지면 멈추기", "Pause when covered"], ["켜 두면 창이 바탕화면을 덮는 동안 멈추고, 바탕화면이 보이면 이어서 틀어요. 소리는 처음엔 꺼져 있어요.", "Turn it on and it pauses while windows cover the desktop, then picks up when you come back. Sound starts off."]],
-                  [["가볍게 돌아가요", "Light on your Mac"], ["M2 맥에서 MP4 배경화면을 20초 동안 재 보니 CPU는 평균 2.35%, 메모리는 107.1MB였어요. 6월 초 버전에서 잰 값이에요.", "On an M2 Mac, a local MP4 wallpaper averaged 2.35% CPU and 107.1 MB of memory over 20 seconds. Measured on an early June build."]],
-                  [["내 영상도 돼요", "Your own videos"], ["Wallpaper Engine이 없어도 Add Video File로 가진 영상을 배경화면으로 쓸 수 있어요.", "No Wallpaper Engine needed: Add Video File turns any video you have into a wallpaper."]],
-                  [["위젯 고칠 때도", "While you edit widgets"], ["macOS 26부터는 위젯을 고치는 동안에도 배경화면이 계속 움직여요.", "On macOS 26 and later, the wallpaper keeps moving while you edit widgets."]],
-                  [["새 버전 알림", "Update check"], ["새 버전이 나오면 앱이 알아서 확인해요. Download Update를 누르면 새 DMG를 받아요.", "The app checks for new versions on its own. Download Update fetches the new DMG."]],
+                  [["화면 보호기", "Screen saver"], ["잠가 두고 자리를 비워도 화면 보호기에서 배경화면이 계속 움직여요. 보여 주려고 잠금을 풀어 둘 필요 없어요.", "Lock your Mac and walk away. The screen saver keeps the wallpaper moving, so you don't have to leave it unlocked to show it off."]],
+                  [["CPU 2.35%", "2.35% CPU"], ["M2 맥에서 MP4 하나를 20초 동안 재 보니 CPU 평균 2.35%, 메모리 107.1MB였어요. 6월 초 버전에서 잰 값이에요.", "An MP4 on an M2 Mac, measured over 20 seconds: 2.35% CPU and 107.1 MB of memory on average. Early June build."]],
+                  [["가려지면 멈추기", "Pause when covered"], ["켜 두면 창이 바탕화면을 덮는 동안 멈추고, 바탕화면이 보이면 이어서 틀어요.", "Turn it on and it pauses while windows cover the desktop, then picks up when you come back."]],
+                  [["내 영상도 돼요", "Your own videos"], ["Wallpaper Engine이 없어도 돼요. Add Video File로 가진 영상을 고르면 그게 배경화면이에요.", "You don't need Wallpaper Engine for this. Add Video File, pick any video you have, and that's your wallpaper."]],
                 ].map(([t, d], i) => (
                   <li key={i}>
                     <h3>{L(t[0], t[1])}</h3>
@@ -412,32 +410,32 @@ export function WallpaperHome() {
           <div className="hero-shade" aria-hidden="true" />
           <div className="hero-in">
             <motion.h1 {...motionPresets.enter(0)}>
-              {L(
-                <>
-                  맥에서도 월페이퍼{"\u00a0"}엔진,
-                  <br />
-                  이제 돼요.
-                </>,
-                <>
-                  Wallpaper Engine,
-                  <br />
-                  now on your Mac.
-                </>,
-              )}
+              <span className="q">
+                <span className="q-mark" aria-hidden="true">
+                  “
+                </span>
+                {L(
+                  <>
+                    맥에서는 월페이퍼{"\u00a0"}엔진
+                    <br />
+                    못{"\u00a0"}쓰잖아.”
+                  </>,
+                  <>
+                    You can’t use Wallpaper{"\u00a0"}Engine
+                    <br />
+                    on a{"\u00a0"}Mac.”
+                  </>,
+                )}
+              </span>
+              <span className="a">{L("이 말이 싫어서 만들었습니다.", "I got tired of hearing that, so I built this.")}</span>
             </motion.h1>
             <motion.p className="what" {...motionPresets.enter(1)}>
               {L(
                 "Workshop Wallpaper Bridge는 윈도우에서 쓰던 Wallpaper Engine 배경화면을 맥 바탕화면에서 그대로 틀어 주는 무료 앱이에요.",
-                "Workshop Wallpaper Bridge is a free app that plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop.",
+                "Workshop Wallpaper Bridge plays the Wallpaper Engine wallpapers you had on Windows on your Mac desktop. It's free.",
               )}
             </motion.p>
-            <motion.p className="lede" {...motionPresets.enter(2)}>
-              {L(
-                "윈도우 PC에서 431960 폴더를 복사해 와요. Scan을 누르고 하나 고르면, 맥 바탕화면에서 바로 움직여요.",
-                "Copy the 431960 folder from your Windows PC. Hit Scan, pick one, and it starts moving on your desktop.",
-              )}
-            </motion.p>
-            <motion.div className="cta" {...motionPresets.enter(3)}>
+            <motion.div className="cta" {...motionPresets.enter(2)}>
               <a className="mac-btn mac-btn-blue" href={DMG} data-track="download_dmg">
                 {L("DMG 내려받기", "Download the DMG")}
               </a>
@@ -446,10 +444,10 @@ export function WallpaperHome() {
               </a>
             </motion.div>
           </div>
-          <motion.p className="hero-meta" {...motionPresets.enter(4)}>
+          <motion.p className="hero-meta" {...motionPresets.enter(3)}>
             macOS 14+ · Apple Silicon · {L("무료", "Free")} · MIT
             <br />
-            {L("Dock에는 안 뜨고 메뉴바에만 있어요.", "It sits in the menu bar, not the Dock.")}
+            {L("M2 맥에서 영상 하나 틀 때 CPU 평균 2.35%", "2.35% CPU on average playing a video on an M2 Mac")}
           </motion.p>
         </section>
 
@@ -584,6 +582,7 @@ export function WallpaperHome() {
 }
 
 const PageStyle = createGlobalStyle<{ $scheme: "light" | "dark"; $lang: "ko" | "en" }>`
+  @font-face { font-family: "Hahmlet"; src: url("/projects/wallpaper/fonts/hahmlet.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
   html, body { overflow-x: clip; }
   html body {
     background: ${(p) => wall[p.$scheme].page};
@@ -633,13 +632,14 @@ const Root = styled.div`
   /* hero */
   .hero { position: relative; height: 100svh; min-height: 640px; max-height: 1100px; overflow: hidden; background: #000; color: #fff; }
   .hero-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-  .hero-shade { position: absolute; inset: 0; background: radial-gradient(120% 95% at 0% 100%, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.5) 34%, rgb(0 0 0 / 0.18) 58%, transparent 74%), linear-gradient(0deg, rgb(0 0 0 / 0.35) 0%, transparent 30%); }
-  .hero-in { position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); max-width: 860px; }
-  .hero h1 { font-size: clamp(42px, 6.6vw, 104px); font-weight: 350; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 2px 30px rgb(0 0 0 / 0.4); }
-  &[data-lang="ko"] .hero h1 { font-weight: 400; line-height: 1.14; letter-spacing: -0.03em; }
-  .what { margin-top: 26px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); font-weight: 500; }
-  .lede { margin-top: 6px; max-width: 34em; font-size: clamp(16px, 1.35vw, 19px); color: rgb(255 255 255 / 0.84); }
-  .what, .lede { text-shadow: 0 1px 12px rgb(0 0 0 / 0.45); }
+  .hero-shade { position: absolute; inset: 0; background: radial-gradient(110% 100% at 0% 100%, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.58) 36%, rgb(0 0 0 / 0.2) 62%, transparent 78%), linear-gradient(0deg, rgb(0 0 0 / 0.4) 0%, transparent 34%); }
+  .hero-in { position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); max-width: 980px; }
+  .hero h1 { display: grid; gap: 0.5em; font-family: "Hahmlet", var(--sf); font-weight: 400; text-wrap: initial; text-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 28px rgb(0 0 0 / 0.45); }
+  .hero .q { position: relative; display: block; font-size: clamp(38px, 5vw, 76px); font-weight: 300; line-height: 1.16; letter-spacing: -0.012em; }
+  .hero .q-mark { position: absolute; right: 100%; top: 0; padding-right: 0.06em; }
+  &[data-lang="en"] .hero .q { font-size: clamp(34px, 4.4vw, 64px); }
+  .hero .a { display: block; text-wrap: balance; font-size: clamp(22px, 2.3vw, 34px); font-weight: 600; line-height: 1.3; letter-spacing: -0.005em; }
+  .what { margin-top: 24px; max-width: 34em; font-size: clamp(16px, 1.3vw, 18px); color: rgb(255 255 255 / 0.86); text-shadow: 0 1px 12px rgb(0 0 0 / 0.5); }
   .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
   .mac-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 9px; background: rgb(255 255 255 / 0.16); color: #fff; font: 500 15px var(--sf); text-decoration: none; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25); }
   .mac-btn:hover { background: rgb(255 255 255 / 0.24); }
@@ -667,8 +667,7 @@ const Root = styled.div`
   .desk { min-height: 580px; color: var(--ink); }
   .desk-grid { padding: clamp(28px, 4vw, 56px); }
   .desk-head { max-width: 720px; }
-  .desk h2 { font-size: clamp(30px, 3.6vw, 52px); font-weight: 300; line-height: 1.1; letter-spacing: -0.03em; }
-  &[data-lang="ko"] .desk h2 { font-weight: 400; line-height: 1.24; letter-spacing: -0.025em; }
+  .desk h2, .block h2 { font-family: "Hahmlet", var(--sf); font-size: clamp(28px, 3.2vw, 46px); font-weight: 400; line-height: 1.22; letter-spacing: -0.01em; }
   .desk-head > p { margin-top: 14px; max-width: 36em; font-size: 17px; color: var(--ink-2); }
 
   .wins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px; align-items: start; }
@@ -719,8 +718,6 @@ const Root = styled.div`
 
   /* install, faq */
   .block { max-width: 1180px; margin: 0 auto; padding: clamp(96px, 12vw, 150px) 28px 0; }
-  .block h2 { font-size: clamp(32px, 3.8vw, 54px); font-weight: 300; line-height: 1.1; letter-spacing: -0.03em; }
-  &[data-lang="ko"] .block h2 { font-weight: 400; line-height: 1.24; letter-spacing: -0.025em; }
   .install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
   .install-steps { display: grid; gap: 10px; margin-top: 26px; counter-reset: i; }
   .install-steps li { counter-increment: i; display: flex; gap: 12px; font-size: 16.5px; }
@@ -773,7 +770,7 @@ const Root = styled.div`
     .hero { min-height: 600px; }
     .hero-clip { object-position: 44% 50%; }
     .hero-shade { background: radial-gradient(160% 80% at 0% 100%, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.6) 40%, rgb(0 0 0 / 0.2) 64%, transparent 80%); }
-    .hero h1, &[data-lang="ko"] .hero h1 { font-weight: 400; }
+    .hero-in { left: 28px; right: 20px; }
     .mc { justify-content: flex-start; }
     .desk, .desk-video, .desk-menu { min-height: 560px; }
     .desk-video { min-height: 620px; }
