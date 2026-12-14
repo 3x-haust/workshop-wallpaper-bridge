@@ -8,6 +8,7 @@ import cubePoster from "./assets/cube-poster.webp";
 import cube from "./assets/cube.mp4";
 import desktopPoster from "./assets/desktop-poster.webp";
 import desktop from "./assets/desktop.mp4";
+import desktopSmall from "./assets/desktop-small.mp4";
 import { wall, wallCss } from "./design";
 import { BarIcon, Clip, Copy, DMG, GITHUB, Glyph, LoopBar, MenuMock, RELEASES, RenderProgress, useL, useLang } from "./parts";
 
@@ -348,7 +349,7 @@ function Spaces() {
           >
             <span className="mc-thumb" style={{ background: sp.tone }} aria-hidden="true">
               {sp.id === "touch" ? (
-                <img src={cubePoster} alt="" />
+                <img src={cubePoster} alt="" loading="lazy" decoding="async" />
               ) : (
                 <>
                   <i className="tw a" />
@@ -390,6 +391,15 @@ function Spaces() {
 }
 
 export function WallpaperHome() {
+  const [clean, setClean] = useState(false);
+  useEffect(() => {
+    if (!clean) return;
+    const restore = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setClean(false);
+    };
+    window.addEventListener("keydown", restore);
+    return () => window.removeEventListener("keydown", restore);
+  }, [clean]);
   const scheme = useTheme().scheme;
   const lang = useLang();
   const L = useL();
@@ -405,10 +415,13 @@ export function WallpaperHome() {
       <MenuBar />
 
       <main id="main">
-        <section className="hero">
-          <Clip className="hero-clip" src={desktop} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면", "A Wallpaper Engine wallpaper moving on a Mac desktop")} />
+        <section className="hero" data-clean={clean}>
+          <Clip className="hero-clip" src={desktop} small={desktopSmall} poster={desktopPoster} label={L("맥 바탕화면에서 움직이는 Wallpaper Engine 배경화면", "A Wallpaper Engine wallpaper moving on a Mac desktop")} />
           <div className="hero-shade" aria-hidden="true" />
-          <div className="hero-in">
+          <button type="button" className="preview" aria-pressed={clean} onClick={() => setClean(!clean)}>
+            {clean ? L("설명 보기", "Show details") : L("배경만 보기", "Just the wallpaper")}
+          </button>
+          <div className="hero-in" inert={clean}>
             <motion.h1 {...motionPresets.enter(0)}>
               <span className="q">
                 <span className="q-mark" aria-hidden="true">
@@ -416,18 +429,18 @@ export function WallpaperHome() {
                 </span>
                 {L(
                   <>
-                    맥에서는 월페이퍼{"\u00a0"}엔진
+                    맥에서는 월페이퍼{"\u00a0"}엔진{" "}
                     <br />
                     못{"\u00a0"}쓰잖아.”
                   </>,
                   <>
-                    You can’t use Wallpaper{"\u00a0"}Engine
+                    You can’t use Wallpaper{"\u00a0"}Engine{" "}
                     <br />
                     on a{"\u00a0"}Mac.”
                   </>,
                 )}
               </span>
-              <span className="a">{L("이 말이 싫어서 만들었습니다.", "I got tired of hearing that, so I built this.")}</span>
+              <span className="a">{L("이 말이 싫어서 만들었어요.", "I got tired of hearing that, so I built this.")}</span>
             </motion.h1>
             <motion.p className="what" {...motionPresets.enter(1)}>
               {L(
@@ -632,12 +645,25 @@ const Root = styled.div`
   /* hero */
   .hero { position: relative; height: 100svh; min-height: 640px; max-height: 1100px; overflow: hidden; background: #000; color: #fff; }
   .hero-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-  .hero-shade { position: absolute; inset: 0; background: radial-gradient(110% 100% at 0% 100%, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.58) 36%, rgb(0 0 0 / 0.2) 62%, transparent 78%), linear-gradient(0deg, rgb(0 0 0 / 0.4) 0%, transparent 34%); }
-  .hero-in { position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); max-width: 980px; }
+  .hero-shade { position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgb(0 0 0 / .42) 52%, rgb(0 0 0 / .8)); }
+  .hero-in { position: absolute; inset: auto 6% clamp(38px, 6vh, 74px); text-align: center; }
+  .hero-in, .hero-shade, .hero-meta { transition: opacity .32s ease; }
+  .hero[data-clean="true"] :is(.hero-in, .hero-meta, .hero-shade) { opacity: 0 !important; pointer-events: none; }
+  .preview { position: absolute; z-index: 1; top: 54px; right: 4%; padding: 11px 16px; border: 1px solid #ffffff59; color: white; font: 500 14px var(--sf); border-radius: 24px; background: #1118; cursor: pointer; }
+  .preview:hover { background: #111b; }
+  .hero .what { margin-inline: auto; text-wrap: balance; }
+  .hero .cta { justify-content: center; }
+  .hero .mac-btn { border-radius: 24px; height: 44px; }
+  .hero .mac-btn-blue { background: #fff; color: #161516; }
+  .hero .mac-btn-blue:hover { background: #eee; }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-in, .hero-shade, .hero-meta { transition: none; }
+  }
   .hero h1 { display: grid; gap: 0.5em; font-family: "Hahmlet", var(--sf); font-weight: 400; text-wrap: initial; text-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 28px rgb(0 0 0 / 0.45); }
-  .hero .q { position: relative; display: block; font-size: clamp(38px, 5vw, 76px); font-weight: 300; line-height: 1.16; letter-spacing: -0.012em; }
-  .hero .q-mark { position: absolute; right: 100%; top: 0; padding-right: 0.06em; }
-  &[data-lang="en"] .hero .q { font-size: clamp(34px, 4.4vw, 64px); }
+  .hero .q { position: relative; display: block; font-size: clamp(34px, 4.45vw, 76px); font-weight: 300; line-height: 1.16; letter-spacing: -0.012em; }
+  .hero .q-mark { margin-right: .06em; }
+  @media (min-width: 961px) { .hero .q br { display: none; } }
+  &[data-lang="en"] .hero .q { font-size: clamp(32px, 3.9vw, 64px); }
   .hero .a { display: block; text-wrap: balance; font-size: clamp(22px, 2.3vw, 34px); font-weight: 600; line-height: 1.3; letter-spacing: -0.005em; }
   .what { margin-top: 24px; max-width: 34em; font-size: clamp(16px, 1.3vw, 18px); color: rgb(255 255 255 / 0.86); text-shadow: 0 1px 12px rgb(0 0 0 / 0.5); }
   .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
@@ -645,7 +671,8 @@ const Root = styled.div`
   .mac-btn:hover { background: rgb(255 255 255 / 0.24); }
   .mac-btn-blue { background: #2f6fe4; box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.3); }
   .mac-btn-blue:hover { background: #3b7af0; }
-  .hero-meta { position: absolute; right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); text-align: right; font: 13px/1.7 var(--sf); color: rgb(255 255 255 / 0.62); }
+  @media (max-width: 1200px) { .hero-meta { display: none; } }
+  .hero-meta { position: absolute; right: clamp(20px, 5vw, 72px); bottom: clamp(36px, 7vh, 80px); text-align: right; font: 13px/1.7 var(--sf); color: rgb(255 255 255 / 0.82); }
 
   /* spaces */
   .spaces { padding: clamp(72px, 9vw, 120px) clamp(12px, 3vw, 40px) 0; }
@@ -685,9 +712,9 @@ const Root = styled.div`
   .win-body { display: grid; gap: 12px; padding: 18px; font-size: 15px; }
   .win-body > p { color: var(--ink-2); }
   .win-body h3 { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; }
-  .win-body .note { font-size: 13.5px; color: var(--ink-3); }
+  .win-body .note { font-size: 13.5px; color: var(--ink-2); }
   .path { display: grid; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--sunk); }
-  .path .tag { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+  .path .tag { font-size: 12px; font-weight: 600; color: var(--ink-2); }
   .path code { font-size: 12.5px; overflow-wrap: anywhere; }
   .flow { display: flex; flex-wrap: wrap; gap: 6px; }
   .mbtn { padding: 4px 11px; border-radius: 6px; background: var(--page); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 1px rgb(0 0 0 / 0.08); font: 500 13px var(--sf); }
@@ -722,7 +749,7 @@ const Root = styled.div`
   .install-steps { display: grid; gap: 10px; margin-top: 26px; counter-reset: i; }
   .install-steps li { counter-increment: i; display: flex; gap: 12px; font-size: 16.5px; }
   .install-steps li::before { content: counter(i); flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: var(--line); font: 600 12px var(--mono); color: var(--ink-2); }
-  .why { margin-top: 20px; font-size: 14.5px; color: var(--ink-3); }
+  .why { margin-top: 20px; font-size: 14.5px; color: var(--ink-2); }
   .install .mac-btn-plain { background: var(--line); color: var(--ink); box-shadow: none; backdrop-filter: none; }
   .install .mac-btn-plain:hover { background: var(--line-2); }
   .term { position: relative; border-radius: 11px; background: var(--term); color: var(--term-ink); box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.4), var(--shadow); overflow: hidden; }
@@ -772,10 +799,11 @@ const Root = styled.div`
     .mbar-home::after, a.mi::after, button.mi::after { content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 44px; }
   }
   @media (max-width: 640px) {
-    .hero { min-height: 600px; }
+    .hero { min-height: 710px; }
     .hero-clip { object-position: 44% 50%; }
-    .hero-shade { background: radial-gradient(160% 80% at 0% 100%, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.6) 40%, rgb(0 0 0 / 0.2) 64%, transparent 80%); }
-    .hero-in { left: 28px; right: 20px; }
+    .hero-shade { background: linear-gradient(transparent 5%, #0009 52%, #000d); }
+    .hero-in { left: 16px; right: 16px; }
+    .hero .q { font-size: clamp(24px, 7.6vw, 38px); }
     .mc { justify-content: flex-start; }
     .desk, .desk-video, .desk-menu { min-height: 560px; }
     .desk-video { min-height: 620px; }
