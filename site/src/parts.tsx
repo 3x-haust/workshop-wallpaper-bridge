@@ -39,7 +39,7 @@ export function Glyph({ className = "glyph" }: { className?: string }) {
   );
 }
 
-export function Clip({ src, poster, label, className }: { src: string; poster: string; label: string; className?: string }) {
+export function Clip({ src, small, poster, label, className }: { src: string; small?: string; poster: string; label: string; className?: string }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLVideoElement>(null);
   const seen = useInView(ref, { margin: "200px 0px 200px 0px" });
@@ -50,7 +50,12 @@ export function Clip({ src, poster, label, className }: { src: string; poster: s
     else v.pause();
   }, [seen, reduce]);
   if (reduce) return <img className={className} src={poster} alt={label} />;
-  return <video ref={ref} className={className} src={src} poster={poster} muted loop playsInline preload="metadata" aria-label={label} />;
+  return (
+    <video ref={ref} className={className} poster={poster} muted loop playsInline preload="none" aria-label={label}>
+      {small && <source media="(max-width: 800px)" src={small} type="video/mp4" />}
+      <source src={src} type="video/mp4" />
+    </video>
+  );
 }
 
 type Row =
