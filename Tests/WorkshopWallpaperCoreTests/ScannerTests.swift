@@ -140,6 +140,25 @@ final class ScannerTests: XCTestCase {
         XCTAssertTrue(asset.issues.contains { $0.code == "scene_renderer_limited" })
     }
 
+    func testScanFindsScenesByTheFileTheirProjectNames() throws {
+        let root = try Fixture.makeTempDirectory()
+        let scene = #"{"objects":[{"id":1,"image":"models/background.json"}]}"#
+        for (name, file) in [("packed", "gifscene.json"), ("folder", "scene.json")] {
+            let project = root.appending(path: name)
+            try FileManager.default.createDirectory(at: project.appending(path: "materials"), withIntermediateDirectories: true)
+            try #"{"title":"T","type":"scene","file":"\#(file)"}"#.write(to: project.appending(path: "project.json"), atomically: true, encoding: .utf8)
+            // Not what the wallpaper is, only something it uses.
+            try Data([0]).write(to: project.appending(path: "materials/part.mp4"))
+        }
+        try Fixture.writeScenePackage(to: root.appending(path: "packed/gifscene.pkg"), sceneJSON: scene, extraEntries: [])
+        try scene.write(to: root.appending(path: "folder/scene.json"), atomically: true, encoding: .utf8)
+        let assets = try WallpaperScanner().scan(root: root).assets.sorted { $0.id < $1.id }
+        XCTAssertEqual(assets.map(\.kind), [.scene, .scene])
+        XCTAssertEqual(assets.map { URL(filePath: $0.entrypoint ?? "").lastPathComponent }, ["scene.json", "gifscene.pkg"])
+        let package = try ScenePackageReader().read(url: root.appending(path: "folder/scene.json"))
+        XCTAssertEqual(package.data(forPath: "materials/part.mp4"), Data([0])); XCTAssertEqual(package.data(forPath: "scene.json"), Data(scene.utf8))
+    }
+
     func testScanMarksRenderableSceneAsPlayable() throws {
         // Given
         let root = try Fixture.makeTempDirectory()
@@ -180,6 +199,13 @@ final class ScannerTests: XCTestCase {
         let asset = try XCTUnwrap(result.assets.first)
         XCTAssertEqual(asset.kind, .scene)
         XCTAssertEqual(asset.supportStatus, .playable)
+    }
+
+    func testLargeEmbeddedVideoIsStillAVideo() throws {
+        var video = Fixture.texData(width: 4, height: 2, imageFormat: -1,
+                                    imageData: Data([0, 0, 0, 20]) + Data("ftypisom".utf8) + Data(count: 80 * 1024 * 1024))
+        video.replaceSubrange(22..<26, with: [0x22, 0, 0, 0])
+        XCTAssertTrue(try SceneTextureDecoder().isEngineVideoTexture(data: video))
     }
 
     func testScanAllowsEmbeddedVideoScenePreparationWithoutClaimingNativePlayback() throws {
@@ -232,6 +258,22 @@ final class ScannerTests: XCTestCase {
             XCTAssertEqual(try WallpaperScanner().scan(root: project).assets.first?.supportStatus, .unsupported,
                            "Invalid video texture header at offset \(offset) must not enable playback")
         }
+    }
+
+    func testScenesOfModelsOrParticlesArePlayableWhenTheirFilesAreThere() throws {
+        let root = try Fixture.makeWorkshopRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Fixture.project(root: root, id: "models", metadata: #"{"title":"Models","file":"scene.json","type":"scene"}"#, file: "scene.pkg")
+        let project = root.appending(path: "models")
+        func status(_ object: String, _ files: [(path: String, data: Data)]) throws -> SupportStatus? {
+            try Fixture.writeScenePackage(to: project.appending(path: "scene.pkg"), sceneJSON: #"{"camera":{"eye":"0 0 5"},"objects":[\#(object)]}"#, extraEntries: files)
+            return try WallpaperScanner().scan(root: project).assets.first?.supportStatus
+        }
+        XCTAssertEqual(try status(#"{"id":1,"model":"models/a.mdl"}"#, [("models/a.mdl", Data("MDLV0023".utf8))]), .playable)
+        XCTAssertEqual(try status(#"{"id":1,"model":"models/a.mdl"}"#, []), .unsupported)
+        XCTAssertEqual(try status(#"{"id":1,"particle":"particles/a.json"}"#, [("particles/a.json", Data(#"{"emitter":[]}"#.utf8))]), .playable)
+        XCTAssertEqual(try status(#"{"id":1,"particle":"particles/a.json"}"#, [("particles/a.json", Data("broken".utf8))]), .unsupported)
+        XCTAssertEqual(try status(#"{"id":1,"light":"lpoint"}"#, []), .unsupported)
     }
 
     func testScanMarksTextOnlySceneAsPlayable() throws {

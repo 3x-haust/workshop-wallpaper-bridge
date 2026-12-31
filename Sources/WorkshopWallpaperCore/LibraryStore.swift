@@ -346,6 +346,12 @@ public struct LibraryStore: Sendable {
 
     private func isSceneCacheFile(_ name: String, assetID: String) -> Bool {
         if name == "\(assetID).mp4" { return true }
+        // Recordings made with changed wallpaper properties.
+        let propertiesPrefix = "\(assetID)-p"
+        if name.hasPrefix(propertiesPrefix), name.hasSuffix(".mp4") {
+            let hash = name.dropFirst(propertiesPrefix.count).dropLast(4)
+            return !hash.isEmpty && hash.allSatisfy { $0.isHexDigit }
+        }
         let prefix = "\(assetID)-media-"
         guard name.hasPrefix(prefix), name.hasSuffix(".mp4") else { return false }
         return isCacheVersion(String(name.dropFirst(prefix.count).dropLast(4)))
@@ -479,12 +485,30 @@ public struct LibraryStore: Sendable {
 
     private func repairStoredAssets(in manifest: LibraryManifest) -> LibraryManifest {
         let assets = manifest.assets
+            .map(followMovedLibrary)
             .map(repairLegacyPreviewEntrypoint)
             .map(refreshSceneDiagnostics)
         guard assets != manifest.assets else {
             return manifest
         }
         return LibraryManifest(generatedAt: Date(), assets: assets)
+    }
+
+    /// A library brought over from another Mac or account still names the folders it had there.
+    private func followMovedLibrary(_ asset: WallpaperAsset) -> WallpaperAsset {
+        let old = URL(filePath: asset.projectDirectory).standardizedFileURL
+        let here = assetsRoot.appending(path: storageDirectoryName(for: asset.id))
+        guard old.path != here.path, old.lastPathComponent == here.lastPathComponent,
+              !FileManager.default.fileExists(atPath: old.path), FileManager.default.fileExists(atPath: here.path) else { return asset }
+        let moved = rewrite(asset: asset, source: old, target: here)
+        // What was found wrong with it may only have been that it was not there.
+        guard moved.supportStatus != .playable || !moved.issues.isEmpty,
+              let scanned = try? WallpaperScanner().scan(root: here).assets.first else { return moved }
+        return WallpaperAsset(
+            id: moved.id, title: moved.title, kind: moved.kind, supportStatus: scanned.supportStatus, source: moved.source,
+            projectDirectory: moved.projectDirectory, entrypoint: moved.entrypoint, thumbnail: moved.thumbnail ?? scanned.thumbnail,
+            workshopId: moved.workshopId, dateAdded: moved.dateAdded, redistributionAllowed: false, issues: scanned.issues
+        )
     }
 
     private func repairLegacyPreviewEntrypoint(_ asset: WallpaperAsset) -> WallpaperAsset {
@@ -569,10 +593,8 @@ public struct LibraryStore: Sendable {
                 ScanIssue(code: "scene_package_detected", message: analysis.userFacingSummary),
                 ScanIssue(
                     code: "scene_renderer_limited",
-                    message: "Scene playback supports 2D image layers, animated sprite textures, text layers, "
-                        + "selected text SceneScript, "
-                        + "keyframed motion, and selected effect motion; advanced shaders, particles, advanced scripts, audio, "
-                        + "and video textures may differ."
+                    message: "The built-in engine draws scenes, models, particles, lights and scripts live; "
+                        + "Rare script or particle features may differ."
                 )
             ]
         } catch {

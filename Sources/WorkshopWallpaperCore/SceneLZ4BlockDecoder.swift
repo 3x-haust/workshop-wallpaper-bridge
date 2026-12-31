@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 public struct SceneLZ4BlockDecoder: Sendable {
@@ -7,6 +8,8 @@ public struct SceneLZ4BlockDecoder: Sendable {
         guard expectedSize >= 0, expectedSize <= maxOutputSize else {
             throw SceneTextureError.invalidLZ4Block
         }
+        if let decoded = Self.systemDecode(block, expectedSize: expectedSize) { return decoded }
+        // The system decoder does not say what is wrong with a block; this one does.
         var inputOffset = 0
         var output: [UInt8] = []
         output.reserveCapacity(expectedSize)
@@ -59,6 +62,20 @@ public struct SceneLZ4BlockDecoder: Sendable {
             throw SceneTextureError.invalidLZ4Block
         }
         return Data(output)
+    }
+
+    private static func systemDecode(_ block: Data, expectedSize: Int) -> Data? {
+        guard expectedSize > 0, !block.isEmpty else { return nil }
+        // One spare byte shows a block that unpacks to more than it promised.
+        var count = 0
+        let output = Data.filling(expectedSize + 1) { target in
+            count = block.withUnsafeBytes { source in
+                compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, expectedSize + 1,
+                                          source.bindMemory(to: UInt8.self).baseAddress!, block.count, nil, COMPRESSION_LZ4_RAW)
+            }
+        }
+        guard count == expectedSize else { return nil }
+        return output.prefix(expectedSize)
     }
 
     private func readLength(initial: Int, block: Data, offset: inout Int) throws -> Int {

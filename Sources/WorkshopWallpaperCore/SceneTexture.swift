@@ -77,6 +77,23 @@ public enum SceneTextureStorage: Equatable, Sendable {
     case rgba(width: Int, height: Int, data: Data)
 }
 
+/// A texture as the graphics card can take it, without unpacking its blocks first.
+public struct SceneGraphicsTexture: Sendable {
+    public enum Layout: Sendable { case rgba, dxt1, dxt3, dxt5, redGreen, red, encodedImage }
+    public struct Sheet: Sendable {
+        public let layout: Layout
+        /// The visible part, starting at the top left.
+        public let width: Int, height: Int
+        public let data: Data
+        /// Whether the file has smaller copies for drawing it from afar.
+        public var isReduced = false
+    }
+    public let format: Int
+    public let flags: Int
+    public let sheets: [Sheet]
+    public let animation: SceneTextureAnimation?
+}
+
 public struct SceneTextureDecoder: Sendable {
     private static let maximumTextureDimension = 16_384
     private static let maximumCompressedPayloadBytes = 64 * 1024 * 1024
@@ -92,6 +109,60 @@ public struct SceneTextureDecoder: Sendable {
     }
 
     public func decode(data: Data) throws -> SceneTexture {
+        let (_, _, sheets, animation) = try read(data, sheet: decodeSheet)
+        let primary = sheets[0]
+        if let animation {
+            return SceneTexture(
+                width: max(1, Int(animation.width.rounded())),
+                height: max(1, Int(animation.height.rounded())),
+                storage: primary.storage,
+                animation: animation,
+                animationSheets: sheets.map(\.storage)
+            )
+        }
+        return SceneTexture(width: primary.width, height: primary.height, storage: primary.storage)
+    }
+
+    public func graphicsTexture(data: Data) throws -> SceneGraphicsTexture {
+        var sheets: [SceneGraphicsTexture.Sheet] = []
+        let (format, flags, _, animation) = try read(data) { mipmap, format, textureWidth, textureHeight, imageWidth, imageHeight in
+            var sheet = try graphicsSheet(mipmap, format: format,
+                                          width: scaledWidth(imageWidth, textureWidth: textureWidth, mipmapWidth: mipmap.width),
+                                          height: scaledHeight(imageHeight, textureHeight: textureHeight, mipmapHeight: mipmap.height))
+            sheet.isReduced = mipmap.isReduced
+            sheets.append(sheet)
+            return DecodedSheet(storage: .encodedImage(Data()), width: sheet.width, height: sheet.height,
+                                frameScaleX: Double(mipmap.width) / Double(textureWidth), frameScaleY: Double(mipmap.height) / Double(textureHeight))
+        }
+        return SceneGraphicsTexture(format: format, flags: flags, sheets: sheets, animation: animation)
+    }
+
+    private func graphicsSheet(_ mipmap: SceneTextureMipmap, format: Int, width: Int, height: Int) throws -> SceneGraphicsTexture.Sheet {
+        let payload = try decodePayload(mipmap)
+        if Self.isEncodedImage(payload) { return .init(layout: .encodedImage, width: width, height: height, data: payload) }
+        let layout: SceneGraphicsTexture.Layout, blockSide: Int, blockBytes: Int
+        switch format {
+        case 0: (layout, blockSide, blockBytes) = (.rgba, 1, 4)
+        case 4: (layout, blockSide, blockBytes) = (.dxt5, 4, 16)
+        case 6: (layout, blockSide, blockBytes) = (.dxt3, 4, 16)
+        case 7: (layout, blockSide, blockBytes) = (.dxt1, 4, 8)
+        case 8: (layout, blockSide, blockBytes) = (.redGreen, 1, 2)
+        case 9: (layout, blockSide, blockBytes) = (.red, 1, 1)
+        default: throw SceneTextureError.unsupportedFormat(format)
+        }
+        func blocks(_ length: Int) -> Int { (length + blockSide - 1) / blockSide }
+        let storedRow = blocks(mipmap.width) * blockBytes, row = blocks(width) * blockBytes, rows = blocks(height)
+        guard mipmap.width > 0, mipmap.height > 0, mipmap.width <= Self.maximumTextureDimension, mipmap.height <= Self.maximumTextureDimension,
+              payload.count >= storedRow * blocks(mipmap.height) else { throw SceneTextureError.truncatedTexture }
+        guard storedRow != row else { return .init(layout: layout, width: width, height: height, data: payload.prefix(row * rows)) }
+        var data = Data(capacity: row * rows)
+        for index in 0..<rows { data.append(payload[(payload.startIndex + index * storedRow)..<(payload.startIndex + index * storedRow + row)]) }
+        return .init(layout: layout, width: width, height: height, data: data)
+    }
+
+    private func read(
+        _ data: Data, sheet: (SceneTextureMipmap, Int, Int, Int, Int, Int) throws -> DecodedSheet
+    ) throws -> (format: Int, flags: Int, sheets: [DecodedSheet], animation: SceneTextureAnimation?) {
         var reader = SceneTextureBinaryReader(data: data)
         let version = try reader.readCString(maxLength: 32)
         guard version.hasPrefix("TEXV") else {
@@ -126,28 +197,14 @@ public struct SceneTextureDecoder: Sendable {
         sheets.reserveCapacity(sheetCount)
         for _ in 0..<sheetCount {
             let mipmap = try mipmapReader.readBestMipmap(from: &reader, maximumDimension: maximumDisplayDimension)
-            sheets.append(try decodeSheet(
-                mipmap,
-                format: format,
-                textureWidth: textureWidth,
-                textureHeight: textureHeight,
-                imageWidth: imageWidth,
-                imageHeight: imageHeight
-            ))
+            // A picture kept as a file comes without the empty edge that fills up the size of the texture.
+            let isWhole = (0..<16).contains { mipmap.width == max(1, textureWidth >> $0) && mipmap.height == max(1, textureHeight >> $0) }
+            sheets.append(try sheet(mipmap, format, isWhole ? textureWidth : imageWidth, isWhole ? textureHeight : imageHeight, imageWidth, imageHeight))
         }
-        guard let primary = sheets.first else {
+        guard !sheets.isEmpty else {
             throw SceneTextureError.truncatedTexture
         }
-        if isAnimated, let animation = Self.readAnimation(from: &reader, sheets: sheets) {
-            return SceneTexture(
-                width: max(1, Int(animation.width.rounded())),
-                height: max(1, Int(animation.height.rounded())),
-                storage: primary.storage,
-                animation: animation,
-                animationSheets: sheets.map(\.storage)
-            )
-        }
-        return SceneTexture(width: primary.width, height: primary.height, storage: primary.storage)
+        return (format, flags, sheets, isAnimated ? Self.readAnimation(from: &reader, sheets: sheets) : nil)
     }
 
     /// Recognizes the bounded MP4 container consumed by the external engine, not a native image.
@@ -175,8 +232,8 @@ public struct SceneTextureDecoder: Sendable {
               try reader.readInt() == 0,
               try reader.readInt() == 0 else { return false }
         let byteCount = try reader.readInt()
-        guard byteCount >= 16, byteCount <= Self.maximumCompressedPayloadBytes,
-              data.count - reader.offset == byteCount else { return false }
+        // Nothing is unpacked here, so a movie may be as large as its package.
+        guard byteCount >= 16, data.count - reader.offset == byteCount else { return false }
         let header = try reader.readData(count: 16)
         let boxSize = header.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         return header[4..<8] == Data("ftyp".utf8) && boxSize >= 16 && Int(boxSize) <= byteCount
@@ -217,11 +274,11 @@ public struct SceneTextureDecoder: Sendable {
 
     private func decodeSheet(
         _ mipmap: SceneTextureMipmap,
-        format: Int,
-        textureWidth: Int,
-        textureHeight: Int,
-        imageWidth: Int,
-        imageHeight: Int
+        _ format: Int,
+        _ textureWidth: Int,
+        _ textureHeight: Int,
+        _ imageWidth: Int,
+        _ imageHeight: Int
     ) throws -> DecodedSheet {
         let pixelCount = try Self.checkedProduct(mipmap.width, mipmap.height)
         if pixelCount > maximumSoftwareDecodedPixels, allowsReducedLargeDXT, [4, 6, 7].contains(format) {
@@ -651,6 +708,7 @@ private struct SceneTextureMipmap {
     let compressed: Bool
     let decompressedSize: Int?
     let data: Data
+    var isReduced = false
 }
 
 private struct SceneTextureMipmapReader {
@@ -668,6 +726,7 @@ private struct SceneTextureMipmapReader {
                 selected = mipmap
             }
         }
+        selected?.isReduced = mipmapCount > 1
         guard let selected else {
             throw SceneTextureError.invalidCount(mipmapCount)
         }
@@ -747,7 +806,7 @@ struct SceneTextureBinaryReader {
         }
         let range = offset..<(offset + count)
         offset += count
-        return data.subdata(in: range)
+        return Data.filling(count) { target in _ = data.copyBytes(to: target, from: range) }
     }
 
     mutating func readCString(maxLength: Int) throws -> String {

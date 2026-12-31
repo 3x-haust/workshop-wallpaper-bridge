@@ -39,6 +39,18 @@ final class WorkshopDownloadsTests: XCTestCase {
         XCTAssertEqual(asset.entrypoint, URL(filePath: download.directory).standardizedFileURL.appending(path: "clip.mp4").path)
     }
 
+    func testDownloadsBroughtFromAnotherMacAreStillKnown() throws {
+        let staging = try store.begin(itemID: "123")
+        try writeProject(at: staging)
+        let download = try store.finish(itemID: "123", title: "Clip", staging: staging)
+        let marker = URL(filePath: download.directory).appending(path: ".wwb-completion.json")
+        let elsewhere = WorkshopDownload(id: "123", title: "Clip", directory: "/Users/before/items/123", completedAt: download.completedAt)
+        try JSONEncoder().encode(elsewhere).write(to: marker)
+
+        XCTAssertEqual(try store.load(), [download])
+        XCTAssertEqual(try store.scan(download).supportStatus, .playable)
+    }
+
     func testSystemVarAliasCanPublishAndReadCompletedItemsAcrossRootSpellings() throws {
         XCTAssertTrue(store.root.path.hasPrefix("/private/var/"))
         let aliased = WorkshopDownloads(root: URL(filePath: String(store.root.path.dropFirst("/private".count))))

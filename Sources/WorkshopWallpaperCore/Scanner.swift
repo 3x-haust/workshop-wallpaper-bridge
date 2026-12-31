@@ -27,7 +27,8 @@ public struct WallpaperScanner: Sendable {
     private func scanProject(root: URL, project: URL) throws -> WallpaperAsset {
         let metadata = ProjectMetadata.load(from: project.appending(path: "project.json"))
         let entry = try findEntrypoint(in: project, preferredFile: metadata.value?.file)
-        let kind = classify(entrypoint: entry)
+        // Only a project that names a data file has a scene in it that was never packed.
+        let kind = entry?.pathExtension.lowercased() == "json" ? .scene : classify(entrypoint: entry)
         let status = supportStatus(kind: kind, entrypoint: entry)
         let issues = issues(metadata: metadata, kind: kind, entrypoint: entry)
         let thumbnail = try findThumbnail(in: project, preferredFile: metadata.value?.preview)
@@ -59,6 +60,11 @@ public struct WallpaperScanner: Sendable {
     }
 
     private func findEntrypoint(in project: URL, preferredFile: String?) throws -> URL? {
+        // Published scenes keep the file that the project names inside a package of the same name.
+        if let preferredFile, (preferredFile as NSString).pathExtension.lowercased() == "json",
+           let packed = resolveExisting(project: project, relativePath: (preferredFile as NSString).deletingPathExtension + ".pkg") ?? resolveExisting(project: project, relativePath: "scene.pkg") {
+            return packed
+        }
         if let preferredFile, let preferred = resolveExisting(project: project, relativePath: preferredFile) {
             return preferred
         }
@@ -189,10 +195,8 @@ public struct WallpaperScanner: Sendable {
                 ScanIssue(code: "scene_package_detected", message: analysis.userFacingSummary),
                 ScanIssue(
                     code: "scene_renderer_limited",
-                    message: "Scene playback supports 2D image layers, animated sprite textures, text layers, "
-                        + "selected text SceneScript, "
-                        + "keyframed motion, and selected effect motion; advanced shaders, particles, advanced scripts, audio, "
-                        + "and video textures may differ."
+                    message: "The built-in engine draws scenes, models, particles, lights and scripts live; "
+                        + "Rare script or particle features may differ."
                 )
             ]
         } catch {

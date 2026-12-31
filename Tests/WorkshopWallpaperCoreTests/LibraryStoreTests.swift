@@ -324,7 +324,7 @@ final class LibraryStoreTests: XCTestCase {
         let download = try makeCompletedDownload(in: downloads, id: "123")
         let retained = try makeCompletedDownload(in: downloads, id: "1234")
         let imported = try store.importAsset(downloads.scan(download))
-        let caches = ["v1/123.mp4", "v6/123-media-v3.mp4", "v7/123-media-v4.mp4"]
+        let caches = ["v1/123.mp4", "v6/123-media-v3.mp4", "v7/123-media-v4.mp4", "v8/123-p48a791bbde0d9893.mp4"]
         let retainedPaths = ["SceneVideoCache/v7/1234.mp4", "SceneVideoCache/v7/123-extra.mp4",
                              "SceneVideoCache/v7/123-media-v4.mp4.tmp", "SceneVideoCache/current/123.mp4",
                              "Steam/credentials.json", "Engine/assets/keep"]
@@ -785,7 +785,7 @@ final class LibraryStoreTests: XCTestCase {
         let sourceRoot = try Fixture.makeTempDirectory()
         let video = sourceRoot.appending(path: "remove-me.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeRemovalRoot())
+        let store = LibraryStore(root: try makeRemovalRoot(), trasher: SpyAssetTrasher())
         let imported = try store.importVideoFile(video)
 
         // When
@@ -924,6 +924,30 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(repaired.issues.contains { $0.code == "scene_renderer_limited" })
     }
 
+    func testLoadFindsFilesOfALibraryFromAnotherMac() throws {
+        let store = LibraryStore(root: try Fixture.makeTempDirectory())
+        let project = try makeImportedProjectDirectory(in: store.root, id: "id-bW92ZWQ")
+        try Fixture.writeScenePackage(to: project.appending(path: "scene.pkg"), sceneJSON: #"{"objects":[{"text":{"value":"12:34"}}]}"#)
+        try #"{"title":"Moved","file":"scene.json","preview":"preview.jpg","type":"scene"}"#
+            .write(to: project.appending(path: "project.json"), atomically: true, encoding: .utf8)
+        FileManager.default.createFile(atPath: project.appending(path: "preview.jpg").path, contents: Data([1]))
+        let before = "/Users/before/Library/Assets/\(project.lastPathComponent)"
+        try store.replaceAsset(WallpaperAsset(
+            id: "moved", title: "Moved", kind: .scene, supportStatus: .unsupported, source: .manualFolder,
+            projectDirectory: before, entrypoint: before + "/scene.pkg", thumbnail: before + "/preview.jpg",
+            workshopId: "moved", redistributionAllowed: false,
+            issues: [ScanIssue(code: "scene_package_unreadable", message: "Gone.")]
+        ))
+
+        let found = try XCTUnwrap(store.load().assets.first)
+
+        XCTAssertEqual(found.projectDirectory, project.path)
+        XCTAssertEqual(found.entrypoint, project.appending(path: "scene.pkg").path)
+        XCTAssertEqual(found.thumbnail, project.appending(path: "preview.jpg").path)
+        XCTAssertEqual(found.supportStatus, .playable)
+        XCTAssertFalse(found.issues.contains { $0.code == "scene_package_unreadable" })
+    }
+
     func testLoadRefreshesImportedSceneDiagnostics() throws {
         // Given
         let store = LibraryStore(root: try Fixture.makeTempDirectory())
@@ -970,8 +994,8 @@ final class LibraryStoreTests: XCTestCase {
         })
         XCTAssertTrue(repaired.issues.contains { issue in
             issue.code == "scene_renderer_limited"
-                && issue.message.contains("selected text SceneScript")
-                && issue.message.contains("selected effect motion")
+                && issue.message.contains("built-in engine")
+                && issue.message.contains("may differ")
         })
     }
 

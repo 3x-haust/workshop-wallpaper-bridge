@@ -207,9 +207,10 @@ public struct WorkshopDownloads: Sendable {
         }
         let download = try JSONDecoder().decode(WorkshopDownload.self, from: Data(contentsOf: marker))
         guard download.id == itemID else { throw WorkshopDownloadsError.invalidCompletion(itemID) }
-        try validateDownloadPath(download)
         _ = try scanProject(directory, itemID: itemID)
-        return download
+        // The record may still name a folder on another Mac; what counts is where it was found.
+        if (try? validateDownloadPath(download)) != nil { return download }
+        return WorkshopDownload(id: itemID, title: download.title, directory: directory.path, completedAt: download.completedAt)
     }
 
     private func validateTree(_ directory: URL) throws {
