@@ -5,11 +5,22 @@ import WorkshopWallpaperCore
 @testable import WorkshopWallpaperBridgeApp
 
 final class WallpaperPlayerSuspensionTests: XCTestCase {
+    @MainActor override func setUp() async throws {
+        try await super.setUp()
+        // These cover the paths behind the built-in engine: native layers and the separate renderer.
+        SceneWallpaperContentFactory.usesBuiltInEngine = false
+    }
+
+    @MainActor override func tearDown() async throws {
+        SceneWallpaperContentFactory.usesBuiltInEngine = true
+        try await super.tearDown()
+    }
+
     func testNoopScreenParameterNotificationReassertsDesktopWindowOrder() throws {
         // Given
         let source = try String(contentsOfFile: "Sources/WorkshopWallpaperBridgeApp/WallpaperPlayer.swift")
         let start = try XCTUnwrap(source.range(of: "private func reopenAfterScreenFrameChange()"))
-        let end = try XCTUnwrap(source.range(of: "/// Borderless wallpapers", range: start.lowerBound..<source.endIndex))
+        let end = try XCTUnwrap(source.range(of: "enum WallpaperScreenFrames", range: start.lowerBound..<source.endIndex))
         let body = String(source[start.lowerBound..<end.lowerBound])
 
         // Then
@@ -42,40 +53,16 @@ final class WallpaperPlayerSuspensionTests: XCTestCase {
         XCTAssertTrue(body.contains("scheduleWallpaperWindowOrderReassertion()"))
     }
 
-    func testAutoPauseUsesDelayedSuspensionToAvoidDockSwitchFlicker() throws {
-        // Given
-        let source = try String(contentsOfFile: "Sources/WorkshopWallpaperBridgeApp/WallpaperPlayer.swift")
-
-        // Then
-        XCTAssertTrue(source.contains("private var pendingAutoSuspension"))
-        XCTAssertTrue(source.contains("scheduleAutoSuspension()"))
-        XCTAssertTrue(source.contains("cancelPendingAutoSuspension()"))
-        XCTAssertTrue(source.contains(".now() + 1.5"))
-    }
-
     func testActiveApplicationChangesReevaluateVisibilityBeforeReassertingOrder() throws {
         // Given
         let source = try String(contentsOfFile: "Sources/WorkshopWallpaperBridgeApp/WallpaperPlayer.swift")
         let start = try XCTUnwrap(source.range(of: "private func scheduleWallpaperWindowOrderReassertion()"))
-        let end = try XCTUnwrap(source.range(of: "/// Borderless wallpapers", range: start.lowerBound..<source.endIndex))
+        let end = try XCTUnwrap(source.range(of: "enum WallpaperScreenFrames", range: start.lowerBound..<source.endIndex))
         let body = String(source[start.lowerBound..<end.lowerBound])
 
         // Then
-        XCTAssertTrue(body.contains("updateVisibilityState()"))
+        XCTAssertTrue(body.contains("followRules()"))
         XCTAssertTrue(body.contains("reassertWallpaperWindowOrder()"))
-    }
-
-    func testActiveApplicationChangesWakeSuspendedWallpaperBeforeDelayedPause() throws {
-        // Given
-        let source = try String(contentsOfFile: "Sources/WorkshopWallpaperBridgeApp/WallpaperPlayer.swift")
-        let start = try XCTUnwrap(source.range(of: "private func wakeWallpaperForAppTransition()"))
-        let end = try XCTUnwrap(source.range(of: "/// Borderless wallpapers", range: start.lowerBound..<source.endIndex))
-        let body = String(source[start.lowerBound..<end.lowerBound])
-
-        // Then
-        XCTAssertTrue(body.contains("cancelPendingAutoSuspension()"))
-        XCTAssertTrue(body.contains("setSuspended(false)"))
-        XCTAssertTrue(body.contains("updateVisibilityState()"))
     }
 
     func testWallpaperWindowsJoinFullscreenAppSpaces() throws {
@@ -116,7 +103,7 @@ final class WallpaperPlayerSuspensionTests: XCTestCase {
         // Given
         let source = try String(contentsOfFile: "Sources/WorkshopWallpaperBridgeApp/WallpaperPlayer.swift")
         let start = try XCTUnwrap(source.range(of: "func setDisplayMode"))
-        let end = try XCTUnwrap(source.range(of: "func setAutoPauseWhenCovered"))
+        let end = try XCTUnwrap(source.range(of: "func setStopped"))
         let body = String(source[start.lowerBound..<end.lowerBound])
 
         // Then

@@ -45,39 +45,60 @@ enum ScannedAssetSortOrder: String, CaseIterable, Identifiable {
 protocol WallpaperPlaying: AnyObject {
     func play(
         asset: WallpaperAsset,
-        autoPauseWhenCovered: Bool,
         displayMode: WallpaperDisplayMode,
         audioEnabled: Bool?,
         audioVolume: Double?
     ) throws
-    func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+    func play(asset: WallpaperAsset, on displayIDs: Set<String>,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?) throws
     func stop(on displayIDs: Set<String>)
     func setDisplayMode(_ mode: WallpaperDisplayMode, on displayIDs: Set<String>)
     func setAudioSettings(enabled: Bool, volume: Double)
     func stop()
     func setDisplayMode(_ mode: WallpaperDisplayMode)
-    func setAutoPauseWhenCovered(_ enabled: Bool)
-    func setInteractionEnabled(_ enabled: Bool)
+    func setPlaybackRules(_ rules: PlaybackRules)
+    /// Closed by the person until the same key brings them back.
+    func setStopped(_ stopped: Bool)
+    /// Scenes on screen are loaded again, as after a change of quality.
+    func reloadScenes()
+    /// Paused by the person, whatever covers the desktop.
+    func setPaused(_ paused: Bool)
+    /// Displays whose wallpaper stays silent.
+    func setMuted(_ displayIDs: Set<String>)
+    /// The displays were cut up or joined differently.
+    func rearrangeDisplays()
+    /// Displays whose wallpaper stands still now.
+    var pausedDisplayIDs: Set<String> { get }
+    /// What a display's wallpaper shows at this moment.
+    func picture(on displayID: String) async -> CGImage?
+    /// How the next wallpaper appears on these displays.
+    func setNextTransition(_ transition: WallpaperTransition, duration: TimeInterval, on displayIDs: Set<String>)
     func setCoversDesktopItems(_ covers: Bool)
-    /// Displays with an app wallpaper window, shown or being prepared.
-    var drawnDisplayIDs: Set<String> { get }
+    func setAdjustments(_ adjustments: WallpaperAdjustments, for asset: WallpaperAsset)
     func setPlaybackStatusHandler(_ handler: @escaping (WallpaperPlaybackEvent) -> Void)
     func cancelPendingPlayback()
     func cancelPendingPlayback(on displayIDs: Set<String>)
-    func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+    func play(asset: WallpaperAsset, on displayIDs: Set<String>,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?,
               completion: @escaping (Result<Set<String>, Error>) -> Void) throws
 }
 
 extension WallpaperPlaying {
-    func setInteractionEnabled(_ enabled: Bool) {}
+    func setPlaybackRules(_ rules: PlaybackRules) {}
+    func setStopped(_ stopped: Bool) {}
+    func reloadScenes() {}
+    func setPaused(_ paused: Bool) {}
+    func setMuted(_ displayIDs: Set<String>) {}
+    func rearrangeDisplays() {}
+    var pausedDisplayIDs: Set<String> { [] }
+    func picture(on displayID: String) async -> CGImage? { nil }
+    func setNextTransition(_ transition: WallpaperTransition, duration: TimeInterval, on displayIDs: Set<String>) {}
     func setCoversDesktopItems(_ covers: Bool) {}
-    var drawnDisplayIDs: Set<String> { [] }
+    func setAdjustments(_ adjustments: WallpaperAdjustments, for asset: WallpaperAsset) {}
     func setAudioSettings(enabled: Bool, volume: Double) {}
-    func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+    func play(asset: WallpaperAsset, on displayIDs: Set<String>,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?) throws {
-        try play(asset: asset, autoPauseWhenCovered: autoPauseWhenCovered, displayMode: displayMode,
+        try play(asset: asset, displayMode: displayMode,
                  audioEnabled: audioEnabled, audioVolume: audioVolume)
     }
     func stop(on displayIDs: Set<String>) {
@@ -89,10 +110,10 @@ extension WallpaperPlaying {
     func cancelPendingPlayback(on displayIDs: Set<String>) {
         if !displayIDs.isEmpty { cancelPendingPlayback() }
     }
-    func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+    func play(asset: WallpaperAsset, on displayIDs: Set<String>,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?,
               completion: @escaping (Result<Set<String>, Error>) -> Void) throws {
-        try play(asset: asset, on: displayIDs, autoPauseWhenCovered: autoPauseWhenCovered,
+        try play(asset: asset, on: displayIDs,
                  displayMode: displayMode, audioEnabled: audioEnabled, audioVolume: audioVolume)
         completion(.success(displayIDs))
     }
@@ -107,7 +128,11 @@ final class AppViewModel: ObservableObject {
     @Published var libraryAssets: [WallpaperAsset] = []
     @Published private(set) var selectedScannedAssetIds: Set<WallpaperAsset.ID> = []
     @Published private(set) var selectedLibraryAssetIds: Set<WallpaperAsset.ID> = []
-    @Published var status = "Choose a copied Wallpaper Engine Workshop folder to begin."
+    @Published var status = "" { didSet { failureMessage = nil } }
+    /// Shown until the next thing happens or it is dismissed.
+    @Published private(set) var failureMessage: String?
+    /// The scene being recorded for playback, 0...1.
+    @Published private(set) var sceneRender: (assetID: String, progress: Double)?
     @Published var isWorking = false
     @Published private(set) var activeWallpaperAssetID: String?
     @Published private(set) var playbackEvent: WallpaperPlaybackEvent?
@@ -126,13 +151,15 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var displayAssignments: [String: DisplayWallpaperAssignment] = [:]
     @Published var selectedDisplayID = "" {
         didSet {
-            if selectedDisplayID != oldValue { beginApplicationIntent() }
+            guard selectedDisplayID != oldValue else { return }
+            // Looking at a display must not stop what is still loading on it, such as the wallpaper from last time.
+            if !oldValue.isEmpty { applicationIntentID = UUID() }
+            if let id = displayAssignments[selectedDisplayID]?.assetID, libraryAssets.contains(where: { $0.id == id }) { selectedLibraryAssetIds = [id] }
         }
     }
     private var displayObservation: AnyCancellable?
     private var displaysProvider: () -> [WallpaperDisplay] = { WallpaperDisplay.connected() }
     private var restoringPreferences = false
-    private(set) var rotationDisplayIDs: Set<String> = []
 
     var selectedDisplayIDs: Set<String> {
         selectedDisplayID.isEmpty ? Set(connectedDisplays.map(\.id)) : [selectedDisplayID]
@@ -147,11 +174,48 @@ final class AppViewModel: ObservableObject {
     func applySelectedDisplayMode(_ mode: WallpaperDisplayMode?) {
         guard let mode else { return }
         displayMode = mode
+        for id in Set(selectedDisplayIDs.compactMap { requestedPlayback[$0]?.asset.id ?? displayAssignments[$0]?.assetID }) {
+            adjustments[id, default: WallpaperAdjustments()].displayMode = mode
+        }
+        store(adjustments, forKey: PreferenceKey.wallpaperAdjustments)
     }
 
-    func identifyDisplays() { DisplayIdentification.shared.show(displays: connectedDisplays) }
+    /// Every wallpaper keeps its own; one that has none does not take over what was chosen for the wallpaper before it.
+    private func displayMode(of asset: WallpaperAsset, on id: String) -> WallpaperDisplayMode {
+        if let own = adjustments[asset.id]?.displayMode { return own }
+        guard let before = displayAssignments[id] else { return displayMode }
+        if let last = before.assetID, last != asset.id, adjustments[last]?.displayMode != nil { return .fill }
+        return before.displayMode
+    }
 
-    @Published var displayMode: WallpaperDisplayMode = .fit {
+    private func shownDisplayMode(of asset: WallpaperAsset?) -> WallpaperDisplayMode {
+        displayAssignments.values.first { $0.isPlaying && $0.assetID == asset?.id }?.displayMode ?? displayMode
+    }
+
+    @Published var displayArrangement = DisplayArrangement() {
+        didSet {
+            guard displayArrangement != oldValue else { return }
+            WallpaperDisplay.arrangement = displayArrangement
+            store(displayArrangement, forKey: PreferenceKey.displayArrangement)
+            let before = Set(connectedDisplays.map(\.id))
+            refreshConnectedDisplays()
+            if !restoringPreferences {
+                // What a place showed before it went away is no longer running there.
+                for display in connectedDisplays where !before.contains(display.id) { displayAssignments[display.id]?.isPlaying = false }
+            }
+            if !selectedDisplayID.isEmpty { chooseDisplay() }
+            wallpaperPlayer.rearrangeDisplays()
+        }
+    }
+
+    @Published var mutedDisplayIDs: Set<String> = [] {
+        didSet {
+            wallpaperPlayer.setMuted(mutedDisplayIDs)
+            store(mutedDisplayIDs, forKey: PreferenceKey.mutedDisplayIDs)
+        }
+    }
+
+    @Published var displayMode: WallpaperDisplayMode = .fill {
         didSet {
             guard !restoringPreferences else { return }
             wallpaperPlayer.setDisplayMode(displayMode, on: selectedDisplayIDs)
@@ -169,17 +233,27 @@ final class AppViewModel: ObservableObject {
             }
         }
     }
-    @Published var autoPauseWhenCovered = false {
+    /// When wallpapers rest because of other apps.
+    @Published var playbackRules = PlaybackRules() {
         didSet {
-            wallpaperPlayer.setAutoPauseWhenCovered(autoPauseWhenCovered)
-            userDefaults.set(autoPauseWhenCovered, forKey: PreferenceKey.autoPauseWhenCovered)
+            wallpaperPlayer.setPlaybackRules(playbackRules)
+            store(playbackRules, forKey: PreferenceKey.playbackRules)
         }
     }
-    /// Opt in once, then retain the user's choice across app launches.
-    @Published var wallpaperInteractionEnabled = false {
+    @Published var shortcuts: [ShortcutAction: Shortcut] = [:] {
         didSet {
-            wallpaperPlayer.setInteractionEnabled(wallpaperInteractionEnabled)
-            userDefaults.set(wallpaperInteractionEnabled, forKey: PreferenceKey.wallpaperInteractionEnabled)
+            useShortcuts()
+            store(shortcuts, forKey: PreferenceKey.shortcuts)
+        }
+    }
+    /// What lies over the window.
+    @Published var dialog: BrowserDialogKind?
+    /// Actions whose keys another app already holds.
+    @Published private(set) var refusedShortcuts: Set<ShortcutAction> = []
+    /// What the displays showed before a rule put something else there; kept, as the app may quit meanwhile.
+    var beforeRules: DisplayProfile? {
+        didSet {
+            if let beforeRules { store(beforeRules, forKey: PreferenceKey.beforeRules) } else { userDefaults.removeObject(forKey: PreferenceKey.beforeRules) }
         }
     }
     /// The playing wallpaper covers desktop icons and widgets. Only window levels change,
@@ -188,13 +262,23 @@ final class AppViewModel: ObservableObject {
         didSet {
             wallpaperPlayer.setCoversDesktopItems(hideDesktopItems)
             userDefaults.set(hideDesktopItems, forKey: PreferenceKey.hideDesktopItems)
-            if hideDesktopItems != oldValue, systemWallpaperEnabled { scheduleSystemWallpaperSync() }
         }
     }
     @Published var preferLiveScenes = true {
         didSet {
             SceneWallpaperContentFactory.prefersLivePlayback = preferLiveScenes
             userDefaults.set(preferLiveScenes, forKey: PreferenceKey.preferLiveScenes)
+        }
+    }
+    @Published var renderQuality = RenderQuality() {
+        didSet {
+            store(renderQuality, forKey: PreferenceKey.renderQuality)
+            var before = RenderQuality.current
+            RenderQuality.current = renderQuality
+            if before.framesPerSecond != renderQuality.framesPerSecond { NotificationCenter.default.post(name: .wallpaperGeneralSettingsChanged, object: nil) }
+            before.framesPerSecond = renderQuality.framesPerSecond
+            // The rate changes while a scene runs; the rest is decided when it loads.
+            if before != renderQuality, !restoringPreferences { wallpaperPlayer.reloadScenes() }
         }
     }
     @Published var audioReactiveEnabled = false {
@@ -212,15 +296,26 @@ final class AppViewModel: ObservableObject {
     /// Existing users retain silent playback until they opt in.
     @Published var wallpaperAudioEnabled = false {
         didSet {
-            wallpaperPlayer.setAudioSettings(enabled: wallpaperAudioEnabled, volume: wallpaperAudioVolume)
+            wallpaperPlayer.setAudioSettings(enabled: isAudible, volume: wallpaperAudioVolume)
             userDefaults.set(wallpaperAudioEnabled, forKey: PreferenceKey.wallpaperAudioEnabled)
         }
     }
     @Published var wallpaperAudioVolume = 0.5 {
         didSet {
-            wallpaperPlayer.setAudioSettings(enabled: wallpaperAudioEnabled, volume: wallpaperAudioVolume)
+            wallpaperPlayer.setAudioSettings(enabled: isAudible, volume: wallpaperAudioVolume)
             userDefaults.set(wallpaperAudioVolume, forKey: PreferenceKey.wallpaperAudioVolume)
         }
+    }
+    /// Until the app quits; the settings keep whether wallpapers have sound at all.
+    @Published var isMuted = false {
+        didSet { wallpaperPlayer.setAudioSettings(enabled: isAudible, volume: wallpaperAudioVolume) }
+    }
+    private var isAudible: Bool { wallpaperAudioEnabled && !isMuted }
+    @Published var isPaused = false {
+        didSet { wallpaperPlayer.setPaused(isPaused) }
+    }
+    @Published var isStopped = false {
+        didSet { wallpaperPlayer.setStopped(isStopped) }
     }
     @Published var lockScreenAnimationEnabled = false {
         didSet {
@@ -239,8 +334,14 @@ final class AppViewModel: ObservableObject {
             scheduleSystemWallpaperSync()
         }
     }
-    /// Displays the extension draws now; the app draws there too only while hiding desktop items.
-    @Published private(set) var systemWallpaperDisplays: Set<String> = []
+    /// macOS takes the colors of Stage Manager, windows and the menu bar from its own picture, so that shows the wallpaper too.
+    @Published var matchesDesktopPicture = true {
+        didSet {
+            guard matchesDesktopPicture != oldValue, !isSyncingSystemWallpaperPreference else { return }
+            userDefaults.set(matchesDesktopPicture, forKey: PreferenceKey.matchesDesktopPicture)
+            scheduleSystemWallpaperSync()
+        }
+    }
     @Published var automaticallyCheckForUpdates = true {
         didSet {
             guard automaticallyCheckForUpdates != oldValue else {
@@ -269,43 +370,31 @@ final class AppViewModel: ObservableObject {
                 return
             }
             userDefaults.set(language.rawValue, forKey: PreferenceKey.language)
+            NotificationCenter.default.post(name: .wallpaperGeneralSettingsChanged, object: nil)
         }
     }
 
-    @Published var rotationEnabled = false {
-        didSet {
-            guard !isSyncingRotation, rotationEnabled != oldValue else {
-                return
-            }
-            if rotationEnabled {
-                startRotation()
-            } else {
-                disableRotation(status: "Rotation stopped.")
-            }
-        }
+    @Published private(set) var adjustments: [WallpaperAsset.ID: WallpaperAdjustments] = [:]
+    @Published private(set) var presets: [WallpaperAsset.ID: [WallpaperPreset]] = [:]
+    @Published var displayPlaylists: [String: DisplayPlaylist] = [:]
+    @Published var editsNightPlaylist = false
+    @Published private(set) var favorites: Set<WallpaperAsset.ID> = [] {
+        didSet { store(favorites, forKey: PreferenceKey.favorites) }
     }
-    @Published var rotationShuffle = false {
-        didSet {
-            guard rotationShuffle != oldValue else {
-                return
-            }
-            userDefaults.set(rotationShuffle, forKey: PreferenceKey.rotationShuffle)
-            if rotationEnabled {
-                buildRotationQueue()
-            }
-        }
+    @Published var savedPlaylists: [WallpaperPlaylist] = [] {
+        didSet { if savedPlaylists.map(\.shortcut) != oldValue.map(\.shortcut) { useShortcuts() } }
     }
-    @Published var rotationInterval: TimeInterval = 300 {
-        didSet {
-            guard rotationInterval != oldValue else {
-                return
-            }
-            userDefaults.set(rotationInterval, forKey: PreferenceKey.rotationInterval)
-            if rotationEnabled {
-                restartRotationTimer()
-            }
-        }
-    }
+    var playlistRuns: [UUID: PlaylistRun] = [:]
+    var playlistTimers: [UUID: PlaylistOptions] = [:]
+    var isSystemDark: () -> Bool = { NSApp?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    var pausedDisplayIDs: Set<String> { wallpaperPlayer.pausedDisplayIDs }
+    /// The wallpapers the person chose last, newest first.
+    @Published private(set) var recentAssetIDs: [WallpaperAsset.ID] = []
+    /// What the browser window should open at, asked for from the menu bar.
+    @Published var requestedPage: BrowserRequest?
+    private var browsingStart: BrowsingState?
+    @Published private(set) var displayProfiles: [DisplayProfile] = []
+
     @Published var scannedSortOrder: ScannedAssetSortOrder = .dateAdded {
         didSet {
             guard scannedSortOrder != oldValue else {
@@ -337,11 +426,9 @@ final class AppViewModel: ObservableObject {
     private var isSyncingSystemWallpaperPreference = false
     private lazy var systemWallpaperMode = SystemWallpaperMode()
     private var systemWallpaperSyncTask: Task<Void, Never>?
+    private var settingsFollowUp: Task<Void, Never>?
     private var systemWallpaperSyncAgain = false
-    private var isSyncingRotation = false
-    private var rotationTimer: Timer?
-    private var rotationQueue: [WallpaperAsset.ID] = []
-    private var rotationIndex = 0
+    private var playlistTimer: Timer?
     private(set) var applicationIntentID = UUID()
     private var requestedPlayback: [String: (asset: WallpaperAsset, requestID: UUID)] = [:]
 
@@ -370,18 +457,27 @@ final class AppViewModel: ObservableObject {
             loadLibrary()
             playLastWallpaperIfAvailable()
             restoreLockScreenAnimationIfNeeded()
-            restoreRotationIfNeeded()
+            startPlaylists()
         } catch {
             store = LibraryStore(
                 root: FileManager.default.temporaryDirectory.appending(path: "WorkshopWallpaperBridge")
             )
             configureDisplays()
-            status = error.localizedDescription
+            fail(error)
         }
         syncLaunchAtLoginStatus()
         scheduleAutomaticUpdateCheck()
+        VideoWallpaperView.endHandler = { [weak self] assetID in self?.videoEnded(assetID) }
         SceneWallpaperContentFactory.statusHandler = { [weak self] message in
             self?.status = message
+        }
+        SceneWallpaperContentFactory.renderProgressHandler = { [weak self] assetID, progress in
+            guard let self else { return }
+            if let progress { self.sceneRender = (assetID, progress) } else if self.sceneRender?.assetID == assetID { self.sceneRender = nil }
+        }
+        SceneWallpaperContentFactory.renderFailureHandler = { [weak self] error in
+            guard let self else { return }
+            self.fail("status.scene.failed", self.describe(error))
         }
         SceneWallpaperContentFactory.sceneVideoRenderCompletionHandler = { [weak self] assetId in
             self?.handleSceneVideoRenderCompletion(assetId: assetId)
@@ -415,7 +511,7 @@ final class AppViewModel: ObservableObject {
         loadLibrary()
         playLastWallpaperIfAvailable()
         restoreLockScreenAnimationIfNeeded()
-        restoreRotationIfNeeded()
+        startPlaylists()
         syncLaunchAtLoginStatus()
     }
 
@@ -507,6 +603,60 @@ final class AppViewModel: ObservableObject {
     func L(_ key: String) -> String {
         Localization.string(key, language: language)
     }
+
+    private func text(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: L(key), arguments: arguments)
+    }
+
+    private func say(_ key: String, _ arguments: CVarArg...) {
+        status = String(format: L(key), arguments: arguments)
+    }
+
+    private func fail(_ key: String, _ arguments: CVarArg...) {
+        fail(message: String(format: L(key), arguments: arguments))
+    }
+
+    private func fail(_ error: Error) { fail(message: describe(error)) }
+
+    private func fail(message: String) {
+        status = message
+        failureMessage = message
+    }
+
+    func dismissFailure() { failureMessage = nil }
+
+    private func describe(_ error: Error) -> String {
+        switch error as? PlaybackError {
+        case .missingEntrypoint: return L("playback.error.missingEntrypoint")
+        case .invalidImage: return L("playback.error.invalidImage")
+        case .noScreens: return L("playback.error.noScreens")
+        case .notPlayable: return L("playback.error.notPlayable")
+        case nil: break
+        }
+        switch error {
+        case is SceneEngineError: return L("playback.error.sceneUnsupported")
+        case is SceneVideoRenderError, ScenePreparationError.incomplete: return L("playback.error.sceneRender")
+        case ScenePreparationError.unavailable:
+            return L(SceneEngineRendererConfiguration.assetsDirectoryURL() == nil ? "playback.error.sceneAssets" : "playback.error.sceneUnsupported")
+        default: return error.localizedDescription
+        }
+    }
+
+    /// Why a wallpaper does not play, in words for people rather than the scanner's own report.
+    func unplayableReason(for asset: WallpaperAsset) -> String? {
+        guard asset.supportStatus == .unsupported || asset.supportStatus == .previewOnly else { return nil }
+        let codes = Set(asset.issues.map(\.code))
+        if codes.contains("no_supported_entrypoint") || codes.contains("scene_package_missing") { return L("library.unplayable.missingFile") }
+        if codes.contains("scene_package_unreadable") || codes.contains("malformed_project_json") { return L("library.unplayable.unreadable") }
+        return L(asset.kind == .scene ? "library.unplayable.scene" : "library.unplayable.other")
+    }
+
+    /// The recording of a scene that is on a display now.
+    var visibleSceneRender: Double? {
+        guard let sceneRender, displayAssignments.values.contains(where: { $0.isPlaying && $0.assetID == sceneRender.assetID })
+        else { return nil }
+        return sceneRender.progress
+    }
 }
 
 extension AppViewModel {
@@ -590,35 +740,35 @@ extension AppViewModel {
 
     func scanSource() {
         guard !sourcePath.isEmpty else {
-            status = "Choose a folder first."
+            fail("status.folder.missing")
             return
         }
         do {
             let result = try scanner.scan(root: URL(filePath: sourcePath))
             scannedAssets = sortedScannedAssets(result.assets)
             selectedScannedAssetIds = scannedAssets.first.map { Set([$0.id]) } ?? []
-            status = "Found \(result.assets.count) project(s)."
+            say("status.folder.found", result.assets.count)
         } catch {
-            status = error.localizedDescription
+            fail(error)
         }
     }
 
     @discardableResult
     func importSelected() -> Task<Void, Never> {
         guard !isWorking else {
-            status = "Finish the current library operation first."
+            fail("status.busy")
             return Task {}
         }
         let assets = selectedScannedAssets
         guard !assets.isEmpty else {
-            status = "Select a scanned project first."
+            fail("status.scan.unselected")
             return Task {}
         }
         return Task {
             do {
                 _ = try await importAssets(assets)
             } catch {
-                status = error.localizedDescription
+                fail(error)
             }
         }
     }
@@ -630,7 +780,7 @@ extension AppViewModel {
         let selectionIntent = applicationIntentID
         isWorking = true
         importProgress = ImportProgress(completed: 0, total: assets.count)
-        status = "Importing 0/\(assets.count)..."
+        say("status.importing", 0, assets.count)
         defer {
             loadLibrary(allowEmptySelection: true)
             importProgress = nil
@@ -648,7 +798,7 @@ extension AppViewModel {
             }
             importedAssets.append(imported)
             importProgress = ImportProgress(completed: importedAssets.count, total: assets.count)
-            status = "Importing \(importedAssets.count)/\(assets.count)..."
+            say("status.importing", importedAssets.count, assets.count)
         }
         userDefaults.set(Date(), forKey: PreferenceKey.lastImportAt)
         loadLibrary(allowEmptySelection: true)
@@ -657,9 +807,9 @@ extension AppViewModel {
             normalizeLibrarySelection(allowEmpty: true)
         }
         if importedAssets.count == 1, let imported = importedAssets.first {
-            status = "Imported \(imported.title)."
+            say("status.imported.one", imported.title)
         } else {
-            status = "Imported \(importedAssets.count) projects."
+            say("status.imported.many", importedAssets.count)
         }
         return importedAssets
     }
@@ -724,11 +874,11 @@ extension AppViewModel {
     @discardableResult
     func importVideoFile(_ url: URL) -> Task<Void, Never> {
         guard !isWorking else {
-            status = "Finish the current library operation first."
+            fail("status.busy")
             return Task {}
         }
         isWorking = true
-        status = "Adding \(url.lastPathComponent)..."
+        say("status.adding", url.lastPathComponent)
         let store = self.store
         return Task {
             defer {
@@ -742,7 +892,7 @@ extension AppViewModel {
                     ? "Added \(imported.title). Convert it before playing."
                     : "Added \(imported.title)."
             } catch {
-                status = error.localizedDescription
+                fail(error)
             }
         }
     }
@@ -751,44 +901,32 @@ extension AppViewModel {
     func playSelected() -> Bool {
         beginApplicationIntent()
         guard let asset = selectedLibraryAsset else {
-            status = "Select a library project first."
+            fail("status.unselected")
             return false
         }
         do {
             try play(asset: asset, remember: true)
             return true
         } catch {
-            status = error.localizedDescription
+            fail(error)
             return false
         }
     }
 
-    func playSelectedInteractively() {
-        guard let asset = selectedLibraryAsset, asset.supportStatus == .playable,
-              asset.kind == .web || asset.kind == .scene else {
-            playSelected()
-            return
-        }
-        wallpaperInteractionEnabled = true
-        playSelected()
-    }
-
     func setStillWallpaper() {
         guard let asset = selectedLibraryAsset else {
-            status = "Select a library project first."
+            fail("status.unselected")
             return
         }
         do {
             let result = try systemWallpaperSetter.setStillWallpaper(from: asset)
             if result.lockScreenCacheURL != nil {
-                status = "Set desktop wallpaper and wrote Lock Screen still image from "
-                    + "\(result.imageURL.lastPathComponent). Lock the Mac once to refresh the visible screen."
+                say("status.still.set")
             } else {
-                status = "Set desktop still wallpaper from \(result.imageURL.lastPathComponent), "
-                    + "but Lock Screen failed: \(result.lockScreenErrorDescription ?? "unknown error")."
+                fail("status.still.partial", result.lockScreenErrorDescription ?? "")
             }
         } catch {
-            status = error.localizedDescription
+            fail(error)
         }
     }
 
@@ -803,7 +941,7 @@ extension AppViewModel {
     func requestRemoveSelectedLibraryAssets() {
         let assets = selectedLibraryAssets
         guard !assets.isEmpty else {
-            status = "Select a library project first."
+            fail("status.unselected")
             return
         }
         let title = assets.count == 1
@@ -819,7 +957,7 @@ extension AppViewModel {
     func removeSelectedLibraryAssets() {
         let assets = selectedLibraryAssets
         guard !isWorking else {
-            status = "Finish the current library operation first."
+            fail("status.busy")
             return
         }
         guard activeWorkshop?.isChangingLibraryFiles != true,
@@ -829,10 +967,9 @@ extension AppViewModel {
         }
         pendingLibraryRemoval = nil
         guard !assets.isEmpty else {
-            status = "Select a library project first."
+            fail("status.unselected")
             return
         }
-        let wasRotating = rotationEnabled
         do {
             for asset in assets {
                 try store.removeAsset(id: asset.id)
@@ -848,36 +985,30 @@ extension AppViewModel {
             loadLibrary()
             activeWorkshop?.refreshDownloads()
             scheduleSystemWallpaperSync()
-            if wasRotating, !rotationEnabled {
-                if assets.count == 1, let asset = assets.first {
-                    status = "Moved \(asset.title) to the Trash. Rotation stopped — no playable wallpapers left."
-                } else {
-                    status = "Moved \(assets.count) items to the Trash. Rotation stopped — no playable wallpapers left."
-                }
-            } else if assets.count == 1, let asset = assets.first {
-                status = "Moved \(asset.title) to the Trash. The original copied folder was not touched."
+            if assets.count == 1, let asset = assets.first {
+                say("status.removed.one", asset.title)
             } else {
-                status = "Moved \(assets.count) items to the Trash. The original copied folders were not touched."
+                say("status.removed.many", assets.count)
             }
         } catch {
             loadLibrary()
             activeWorkshop?.refreshDownloads()
-            status = error.localizedDescription
+            fail(error)
         }
     }
 
     func convertSelected() {
         guard !isWorking else {
-            status = "Finish the current library operation first."
+            fail("status.busy")
             return
         }
         guard let asset = selectedLibraryAsset, let entrypoint = asset.entrypoint else {
-            status = "Select a library video first."
+            fail("status.video.unselected")
             return
         }
         let output = URL(filePath: asset.projectDirectory).appending(path: "wwb-converted.mp4")
         isWorking = true
-        status = "Converting \(asset.title)..."
+        say("status.converting", asset.title)
         let converter = self.converter
         Task {
             do {
@@ -888,9 +1019,9 @@ extension AppViewModel {
                 try store.replaceAsset(converted)
                 loadLibrary()
                 selectedLibraryAssetId = converted.id
-                status = "Converted \(asset.title)."
+                say("status.converted", asset.title)
             } catch {
-                status = error.localizedDescription
+                fail(error)
             }
             isWorking = false
         }
@@ -902,29 +1033,15 @@ extension AppViewModel {
         wallpaperPlayer.stop(on: ids)
         for id in ids { displayAssignments[id]?.isPlaying = false }
         saveDisplayAssignments()
-        excludeRotationDisplays(ids)
+        for id in ids { displayPlaylists[id] = nil }
+        savePlaylists()
+        updatePlaylistRuns()
         if !displayAssignments.values.contains(where: { $0.isPlaying && $0.assetID == activeWallpaperAssetID }) {
             activeWallpaperAssetID = nil
             playbackEvent = nil
         }
         scheduleSystemWallpaperSync()
-        status = "Playback stopped on selected displays."
-    }
-
-    func stopPlayback() {
-        beginApplicationIntent()
-        requestedPlayback = [:]
-        activeWallpaperAssetID = nil
-        playbackEvent = nil
-        for id in displayAssignments.keys { displayAssignments[id]?.isPlaying = false }
-        saveDisplayAssignments()
-        if rotationEnabled {
-            disableRotation()
-        }
-        wallpaperPlayer.stop()
-        userDefaults.removeObject(forKey: PreferenceKey.lastPlayedAssetId)
-        scheduleSystemWallpaperSync()
-        status = "Playback stopped."
+        say("status.stopped.selected")
     }
 
     func openLoginItemsSettings() {
@@ -934,9 +1051,9 @@ extension AppViewModel {
     func openScreenSaverSettings() {
         do {
             try lockScreenAnimationController.openScreenSaverSettings()
-            status = "Installed and selected Workshop Wallpaper Bridge Screen Saver."
+            say("status.saver.installed")
         } catch {
-            status = "Screen Saver settings could not be opened: \(error.localizedDescription)"
+            fail("status.saver.openFailed", describe(error))
         }
     }
 
@@ -955,7 +1072,7 @@ extension AppViewModel {
             isCheckingForUpdates = false
         }
         if userInitiated {
-            status = "Checking for updates..."
+            say("status.update.checking")
         }
         do {
             let result = try await updateChecker.checkForUpdates(currentVersion: currentVersionProvider())
@@ -964,9 +1081,9 @@ extension AppViewModel {
         } catch {
             if userInitiated {
                 let message = error.localizedDescription
-                status = "Update check failed: \(message)"
+                say("status.update.failed", message)
                 updateAlert = UpdateAlert(
-                    title: "Update Check Failed",
+                    title: L("update.alert.failed"),
                     message: message
                 )
             }
@@ -987,14 +1104,14 @@ extension AppViewModel {
 
     func openAvailableUpdate() {
         guard let update = availableUpdate else {
-            status = "No update is available."
+            say("status.update.none")
             return
         }
         let url = update.downloadURL ?? update.releaseURL
         if updateURLOpener.open(url) {
-            status = "Opened Workshop Wallpaper Bridge \(update.version) update."
+            say("status.update.opened", update.version)
         } else {
-            status = "Could not open the update download page."
+            fail("status.update.openFailed")
         }
     }
 
@@ -1014,18 +1131,10 @@ extension AppViewModel {
                 saveDisplayAssignments()
             }
             normalizeLibrarySelection(allowEmpty: allowEmptySelection)
-            if rotationEnabled {
-                if playableLibraryAssets.isEmpty {
-                    // The last playable item was removed while rotating: shut
-                    // rotation down cleanly instead of leaving a stale enabled
-                    // flag that would resurrect on the next launch.
-                    disableRotation(status: "Rotation stopped — no playable wallpapers left.")
-                } else {
-                    buildRotationQueue()
-                }
-            }
+            loadWallpaperSettings()
+            updatePlaylistRuns()
         } catch {
-            status = error.localizedDescription
+            fail(error)
         }
     }
 
@@ -1055,10 +1164,10 @@ extension AppViewModel {
         do {
             try loginItemController.setEnabled(enabled)
             syncLaunchAtLoginStatus()
-            status = enabled ? "Workshop Wallpaper Bridge will open at login." : "Open at login is off."
+            say(enabled ? "status.login.on" : "status.login.off")
         } catch {
             syncLaunchAtLoginStatus()
-            status = "Open at login could not be changed: \(error.localizedDescription)"
+            fail("status.login.failed", describe(error))
         }
     }
 
@@ -1067,29 +1176,46 @@ extension AppViewModel {
             try lockScreenAnimationController.setEnabled(
                 enabled,
                 activeAsset: lastActiveWallpaper,
-                displayMode: displayMode
+                displayMode: shownDisplayMode(of: lastActiveWallpaper)
             )
             userDefaults.set(enabled, forKey: PreferenceKey.lockScreenAnimationEnabled)
-            status = enabled
-                ? "Installed and selected Workshop Wallpaper Bridge Screen Saver."
-                : "Screen Saver animation is off."
+            if enabled { lastActiveWallpaper.map(SceneWallpaperContentFactory.recordForSystemIfNeeded) }
+            say(enabled ? "status.saver.installed" : "status.saver.off")
         } catch {
             isSyncingLockScreenAnimation = true
             lockScreenAnimationEnabled = oldLockScreenAnimationPreference()
             isSyncingLockScreenAnimation = false
-            status = "Screen Saver animation could not be changed: \(error.localizedDescription)"
+            fail("status.saver.changeFailed", describe(error))
         }
     }
 
     private func configureDisplays() {
+        if let saved: DisplayArrangement = load(forKey: PreferenceKey.displayArrangement) { displayArrangement = saved }
+        mutedDisplayIDs = load(forKey: PreferenceKey.mutedDisplayIDs) ?? []
         connectedDisplays = displaysProvider()
         displayObservation = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in self?.refreshConnectedDisplays() }
             }
         if let player = wallpaperPlayer as? WallpaperPlayer {
-            player.errorHandler = { [weak self] message in self?.status = message }
+            player.errorHandler = { [weak self] message in self?.fail(message: message) }
+            player.ruleLoadHandler = { [weak self] in self?.followRuleLoads($0) }
+            ShortcutCenter.shared.perform = { [weak self] in self?.perform($0) }
+            ShortcutCenter.shared.load = { [weak self] name in
+                self?.savedPlaylists.first { $0.name == name }.map { self?.loadPlaylist($0) }
+            }
         }
+    }
+
+    private func useShortcuts() {
+        let playlists = savedPlaylists.compactMap { saved in saved.shortcut.map { (saved.name, $0) } }
+        refusedShortcuts = ShortcutCenter.shared.use(shortcuts, playlists: playlists)
+    }
+
+    /// The window is always about one display; which one matters only once there are several.
+    func chooseDisplay() {
+        guard selectedDisplayID.isEmpty || !connectedDisplays.contains(where: { $0.id == selectedDisplayID }) else { return }
+        selectedDisplayID = (connectedDisplays.first(where: \.isPrimary) ?? connectedDisplays.first)?.id ?? ""
     }
 
     func refreshConnectedDisplays() { connectedDisplays = displaysProvider() }
@@ -1106,16 +1232,25 @@ extension AppViewModel {
            let saved = try? JSONDecoder().decode([String: DisplayWallpaperAssignment].self, from: data) {
             displayAssignments = saved
         }
-        rotationDisplayIDs = Set(userDefaults.stringArray(forKey: PreferenceKey.rotationDisplayIDs) ?? [])
+        recentAssetIDs = userDefaults.stringArray(forKey: PreferenceKey.recentAssetIDs) ?? []
         if let rawDisplayMode = userDefaults.string(forKey: PreferenceKey.displayMode),
            let storedDisplayMode = WallpaperDisplayMode(rawValue: rawDisplayMode) {
             displayMode = storedDisplayMode
         }
-        if userDefaults.object(forKey: PreferenceKey.autoPauseWhenCovered) != nil {
-            autoPauseWhenCovered = userDefaults.bool(forKey: PreferenceKey.autoPauseWhenCovered)
+        if let rules: PlaybackRules = load(forKey: PreferenceKey.playbackRules) {
+            playbackRules = rules
+        } else if userDefaults.bool(forKey: "autoPauseWhenCovered") {
+            // Earlier versions had one switch, for any window at all.
+            playbackRules.focused = .pause
         }
+        shortcuts = load(forKey: PreferenceKey.shortcuts) ?? [:]
+        beforeRules = load(forKey: PreferenceKey.beforeRules)
         preferLiveScenes = userDefaults.object(forKey: PreferenceKey.preferLiveScenes) as? Bool ?? true
-        wallpaperInteractionEnabled = userDefaults.bool(forKey: PreferenceKey.wallpaperInteractionEnabled)
+        if let quality: RenderQuality = load(forKey: PreferenceKey.renderQuality) {
+            renderQuality = quality
+        } else {
+            renderQuality = RenderQuality(processing: userDefaults.string(forKey: "scenePostProcessing").flatMap(ScenePostProcessing.init) ?? .standard)
+        }
         hideDesktopItems = userDefaults.bool(forKey: PreferenceKey.hideDesktopItems)
         audioReactiveEnabled = userDefaults.bool(forKey: PreferenceKey.audioReactiveEnabled)
         mediaIntegrationEnabled = userDefaults.bool(forKey: PreferenceKey.mediaIntegrationEnabled)
@@ -1136,6 +1271,7 @@ extension AppViewModel {
         isSyncingSystemWallpaperPreference = true
         systemWallpaperEnabled = SystemWallpaperMode.isAvailable
             && userDefaults.bool(forKey: PreferenceKey.systemWallpaperEnabled)
+        matchesDesktopPicture = userDefaults.object(forKey: PreferenceKey.matchesDesktopPicture) as? Bool ?? true
         isSyncingSystemWallpaperPreference = false
         sceneAssetsDirectory = restoredSceneAssetsDirectory()
         SceneEngineRendererConfiguration.overrideAssetsPath = sceneAssetsDirectory.isEmpty ? nil : sceneAssetsDirectory
@@ -1143,16 +1279,9 @@ extension AppViewModel {
            let storedLanguage = AppLanguage(rawValue: rawLanguage) {
             language = storedLanguage
         }
-        if userDefaults.object(forKey: PreferenceKey.rotationShuffle) != nil {
-            rotationShuffle = userDefaults.bool(forKey: PreferenceKey.rotationShuffle)
-        }
         if let rawScannedSortOrder = userDefaults.string(forKey: PreferenceKey.scannedSortOrder),
            let storedScannedSortOrder = ScannedAssetSortOrder(rawValue: rawScannedSortOrder) {
             scannedSortOrder = storedScannedSortOrder
-        }
-        let storedRotationInterval = userDefaults.double(forKey: PreferenceKey.rotationInterval)
-        if storedRotationInterval > 0 {
-            rotationInterval = storedRotationInterval
         }
     }
 
@@ -1206,19 +1335,16 @@ extension AppViewModel {
                libraryAssets.contains(where: { $0.id == id }) {
                 selectedLibraryAssetId = id
             }
-            let rotating = userDefaults.bool(forKey: PreferenceKey.rotationEnabled) ? rotationDisplayIDs : []
-            for (displayID, assignment) in displayAssignments where assignment.isPlaying && !rotating.contains(displayID) {
+            for (displayID, assignment) in displayAssignments where assignment.isPlaying {
                 guard let asset = libraryAssets.first(where: { $0.id == assignment.assetID }) else { continue }
                 do {
                     try applyWallpaper(asset, on: [displayID], remember: false)
                 } catch {
-                    status = "\(displayID): \(error.localizedDescription)"
+                    fail("status.restoreFailed", asset.title, describe(error))
                 }
             }
             return
         }
-        // A legacy rotation applies only to displays connected during migration.
-        guard !userDefaults.bool(forKey: PreferenceKey.rotationEnabled) else { return }
         guard let id = userDefaults.string(forKey: PreferenceKey.lastPlayedAssetId),
               let asset = libraryAssets.first(where: { $0.id == id }),
               asset.supportStatus == .playable else {
@@ -1229,7 +1355,7 @@ extension AppViewModel {
             try applyWallpaper(asset, on: selectedDisplayIDs, remember: false)
         } catch {
             userDefaults.removeObject(forKey: PreferenceKey.lastPlayedAssetId)
-            status = "Could not restore \(asset.title): \(error.localizedDescription)"
+            fail("status.restoreFailed", asset.title, describe(error))
         }
     }
 
@@ -1237,26 +1363,29 @@ extension AppViewModel {
         guard lockScreenAnimationEnabled else {
             return
         }
+        lastActiveWallpaper.map(SceneWallpaperContentFactory.recordForSystemIfNeeded)
         do {
             try lockScreenAnimationController.setEnabled(
                 true,
                 activeAsset: lastActiveWallpaper,
-                displayMode: displayMode
+                displayMode: shownDisplayMode(of: lastActiveWallpaper)
             )
         } catch {
-            status = "Screen Saver animation could not be restored: \(error.localizedDescription)"
+            fail("status.saver.restoreFailed", describe(error))
         }
     }
 
     private func play(asset: WallpaperAsset, remember: Bool) throws {
-        try applyWallpaper(asset, on: selectedDisplayIDs, remember: remember, excludingRotation: true)
+        try applyWallpaper(asset, on: selectedDisplayIDs, remember: remember)
+        recentAssetIDs = Array(([asset.id] + recentAssetIDs.filter { $0 != asset.id }).prefix(10))
+        userDefaults.set(recentAssetIDs, forKey: PreferenceKey.recentAssetIDs)
     }
 
     private func reportReadyPlayback(_ asset: WallpaperAsset, updateScreenSaver: Bool, readyStatus: String?) {
         let lockScreenError = updateScreenSaver ? refreshLockScreenAnimationConfiguration(asset: asset) : nil
         let playbackStatus = readyStatus ?? L("workshop.play.ready")
         status = lockScreenError.map {
-            "\(playbackStatus) Screen Saver update failed: \($0)"
+            "\(playbackStatus) \(text("status.saver.changeFailed", $0))"
         } ?? playbackStatus
     }
 
@@ -1267,6 +1396,7 @@ extension AppViewModel {
     /// aren't enough), then refreshes the lock screen animation config.
     func handleSceneVideoRenderCompletion(assetId: String) {
         sceneVideoRenderRevision += 1
+        if systemWallpaperEnabled, displayAssignments.values.contains(where: { $0.isPlaying && $0.assetID == assetId }) { scheduleSystemWallpaperSync() }
         refreshLockScreenAnimationConfigurationAfterSceneVideoRender(assetId: assetId)
     }
 
@@ -1284,8 +1414,9 @@ extension AppViewModel {
         guard lockScreenAnimationEnabled else {
             return nil
         }
+        SceneWallpaperContentFactory.recordForSystemIfNeeded(asset)
         do {
-            try lockScreenAnimationController.updateActiveAsset(asset, displayMode: displayMode)
+            try lockScreenAnimationController.updateActiveAsset(asset, displayMode: shownDisplayMode(of: asset))
             return nil
         } catch {
             return error.localizedDescription
@@ -1335,19 +1466,19 @@ extension AppViewModel {
         case .upToDate(_, let latestVersion):
             availableUpdate = nil
             if userInitiated {
-                status = "Workshop Wallpaper Bridge is up to date (\(latestVersion))."
+                say("status.update.latest", latestVersion)
                 updateAlert = UpdateAlert(
-                    title: "Already Up to Date",
-                    message: "Workshop Wallpaper Bridge \(latestVersion) is already the latest version."
+                    title: L("update.alert.latest"),
+                    message: text("status.update.latest", latestVersion)
                 )
             }
         case .updateAvailable(let update):
             availableUpdate = update
-            status = "Workshop Wallpaper Bridge \(update.version) is available."
+            say("status.update.available", update.version)
             if userInitiated {
                 updateAlert = UpdateAlert(
-                    title: "Update Available",
-                    message: "Workshop Wallpaper Bridge \(update.version) is available. Click Download Update to download the latest DMG."
+                    title: L("update.alert.available"),
+                    message: text("status.update.available", update.version)
                 )
             }
         }
@@ -1363,148 +1494,49 @@ extension AppViewModel {
 }
 
 extension AppViewModel {
-    static let rotationIntervalOptions: [(key: String, seconds: TimeInterval)] = [
-        ("library.rotate.interval.30s", 30),
-        ("library.rotate.interval.1m", 60),
-        ("library.rotate.interval.5m", 300),
-        ("library.rotate.interval.15m", 900),
-        ("library.rotate.interval.30m", 1800),
-        ("library.rotate.interval.1h", 3600)
-    ]
-
     var playableLibraryAssets: [WallpaperAsset] {
         libraryAssets.filter { $0.supportStatus == .playable }
     }
 
-    func nextWallpaper() {
-        guard rotationEnabled else {
-            return
-        }
-        restartRotationTimer()
-        advanceRotation()
-    }
-
-    func restoreRotationIfNeeded() {
-        guard userDefaults.bool(forKey: PreferenceKey.rotationEnabled) else {
-            return
-        }
-        if userDefaults.object(forKey: PreferenceKey.rotationDisplayIDs) == nil {
-            rotationDisplayIDs = Set(connectedDisplays.map(\.id))
-        }
-        guard !rotationDisplayIDs.isEmpty else { disableRotation(); return }
-        if let currentID = rotationDisplayIDs.sorted().compactMap({ displayAssignments[$0]?.assetID }).first {
-            selectedLibraryAssetIds = [currentID]
-        }
-        setRotationEnabledSilently(true)
-        startRotation(restoring: true)
-    }
-
-    func startRotation(restoring: Bool = false) {
-        if !restoring { rotationDisplayIDs = selectedDisplayIDs }
-        guard !playableLibraryAssets.isEmpty else {
-            disableRotation(status: "Import or add a playable wallpaper before starting rotation.")
-            return
-        }
-        guard !rotationDisplayIDs.isEmpty else { disableRotation(); return }
-        userDefaults.set(Array(rotationDisplayIDs).sorted(), forKey: PreferenceKey.rotationDisplayIDs)
-        userDefaults.set(true, forKey: PreferenceKey.rotationEnabled)
-        buildRotationQueue()
-        restartRotationTimer()
-        advanceRotation(initial: true, rememberActiveAsset: !restoring)
-    }
-
-    func setRotationEnabledSilently(_ value: Bool) {
-        isSyncingRotation = true
-        rotationEnabled = value
-        isSyncingRotation = false
-    }
-
-    /// Single exit point for turning rotation off: stop the timer, flip the
-    /// published flag without side effects, and clear the persisted preference
-    /// so a stale "enabled" value is never restored on the next launch.
-    func disableRotation(status message: String? = nil) {
-        stopRotationTimer()
-        setRotationEnabledSilently(false)
-        userDefaults.set(false, forKey: PreferenceKey.rotationEnabled)
-        rotationDisplayIDs = []
-        userDefaults.set([], forKey: PreferenceKey.rotationDisplayIDs)
-        if let message {
-            status = message
+    func playFromPlaylist(_ asset: WallpaperAsset, on ids: Set<String>, transition: WallpaperTransition, duration: TimeInterval) -> Bool {
+        wallpaperPlayer.setNextTransition(transition, duration: duration, on: ids)
+        do {
+            try applyWallpaper(asset, on: ids)
+            return true
+        } catch {
+            fail(error)
+            return false
         }
     }
 
-    private func excludeRotationDisplays(_ ids: Set<String>) {
-        guard rotationEnabled else { return }
-        rotationDisplayIDs.subtract(ids)
-        userDefaults.set(Array(rotationDisplayIDs).sorted(), forKey: PreferenceKey.rotationDisplayIDs)
-        if rotationDisplayIDs.isEmpty { disableRotation() }
-    }
-
-    func buildRotationQueue() {
-        var ids = playableLibraryAssets.map(\.id)
-        if rotationShuffle {
-            ids.shuffle()
-        }
-        rotationQueue = ids
-        if let selected = selectedLibraryAsset?.id,
-           let index = rotationQueue.firstIndex(of: selected) {
-            rotationIndex = index
-        } else {
-            rotationIndex = 0
-        }
-    }
-
-    func advanceRotation(initial: Bool = false, rememberActiveAsset: Bool = true) {
-        guard !rotationQueue.isEmpty else {
-            disableRotation()
-            return
-        }
-        if !initial {
-            rotationIndex = (rotationIndex + 1) % rotationQueue.count
-        }
-        var attempts = 0
-        var lastPlaybackError: String?
-        while attempts < rotationQueue.count {
-            let id = rotationQueue[rotationIndex]
-            if let asset = libraryAssets.first(where: { $0.id == id && $0.supportStatus == .playable }) {
-                selectedLibraryAssetIds = [id]
-                do {
-                    let targets = rotationDisplayIDs.isEmpty ? selectedDisplayIDs : rotationDisplayIDs
-                    try applyWallpaper(asset, on: targets, remember: rememberActiveAsset,
-                        readyStatus: "Rotating \(rotationIndex + 1)/\(rotationQueue.count): \(asset.title)")
-                } catch {
-                    lastPlaybackError = error.localizedDescription
-                    rotationIndex = (rotationIndex + 1) % rotationQueue.count
-                    attempts += 1
-                    continue
-                }
-                return
-            }
-            rotationIndex = (rotationIndex + 1) % rotationQueue.count
-            attempts += 1
-        }
-        if let lastPlaybackError {
-            disableRotation(status: "Rotation stopped: \(lastPlaybackError)")
-            return
-        }
-        disableRotation(status: "No playable wallpapers left to rotate.")
+    /// Without a playlist that changes by itself, nothing has to be watched.
+    func startPlaylistTimer(_ isNeeded: Bool) {
+        guard isNeeded != (playlistTimer != nil) else { return }
+        playlistTimer?.invalidate()
+        playlistTimer = nil
+        guard isNeeded else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkPlaylists() } }
+        timer.tolerance = 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        playlistTimer = timer
     }
 
     private func applyWallpaper(
-        _ asset: WallpaperAsset, on ids: Set<String>, remember: Bool = true,
-        excludingRotation: Bool = false, readyStatus: String? = nil
+        _ asset: WallpaperAsset, on ids: Set<String>, mode: WallpaperDisplayMode? = nil, remember: Bool = true,
+        readyStatus: String? = nil
     ) throws {
-        guard !ids.isEmpty else { throw PlaybackError.notPlayable("No display selected") }
+        guard !ids.isEmpty else { throw PlaybackError.noScreens }
         let intent = applicationIntentID
         let requestID = UUID()
-        let modes = Dictionary(uniqueKeysWithValues: ids.map { ($0, displayAssignments[$0]?.displayMode ?? displayMode) })
+        let modes = Dictionary(uniqueKeysWithValues: ids.map { ($0, mode ?? displayMode(of: asset, on: $0)) })
+        let earlierModes = ids.reduce(into: [:]) { $0[$1] = displayAssignments[$1]?.displayMode }
         let initialMode = modes.values.first.flatMap { first in modes.values.allSatisfy { $0 == first } ? first : nil } ?? displayMode
         for id in ids { requestedPlayback[id] = (asset, requestID) }
         playbackEvent = nil
         status = L("workshop.play.requested")
         do {
-            try wallpaperPlayer.play(asset: asset, on: ids, autoPauseWhenCovered: autoPauseWhenCovered,
-                displayMode: initialMode, audioEnabled: wallpaperAudioEnabled, audioVolume: wallpaperAudioVolume
+            try wallpaperPlayer.play(asset: asset, on: ids,
+                displayMode: initialMode, audioEnabled: isAudible, audioVolume: wallpaperAudioVolume
             ) { [weak self] result in
                 guard let self else { return }
                 switch result {
@@ -1512,14 +1544,15 @@ extension AppViewModel {
                     let completedIDs = readyIDs.filter { self.requestedPlayback[$0]?.requestID == requestID }
                     guard !completedIDs.isEmpty else { return }
                     for id in completedIDs {
-                        let mode = self.displayAssignments[id]?.displayMode ?? modes[id] ?? self.displayMode
+                        // One chosen while the wallpaper was loading wins.
+                        let current = self.displayAssignments[id]?.displayMode
+                        let mode = (current != earlierModes[id] ? current : modes[id]) ?? self.displayMode
                         self.wallpaperPlayer.setDisplayMode(mode, on: [id])
                         self.displayAssignments[id] = DisplayWallpaperAssignment(assetID: asset.id, displayMode: mode, isPlaying: true)
                         self.requestedPlayback[id] = nil
                     }
                     self.saveDisplayAssignments()
                     self.scheduleSystemWallpaperSync()
-                    if excludingRotation { self.excludeRotationDisplays(completedIDs) }
                     if self.applicationIntentID == intent {
                         if remember { self.userDefaults.set(asset.id, forKey: PreferenceKey.lastPlayedAssetId) }
                         self.activeWallpaperAssetID = asset.id
@@ -1531,7 +1564,7 @@ extension AppViewModel {
                     guard !failedIDs.isEmpty else { return }
                     for id in failedIDs { self.requestedPlayback[id] = nil }
                     if self.applicationIntentID == intent {
-                        self.status = error.localizedDescription
+                        self.fail(error)
                         self.playbackEvent = .failed(assetID: asset.id, message: error.localizedDescription)
                     }
                 }
@@ -1542,28 +1575,25 @@ extension AppViewModel {
         }
     }
 
-    func restartRotationTimer() {
-        stopRotationTimer()
-        let timer = Timer.scheduledTimer(withTimeInterval: rotationInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.advanceRotation()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        rotationTimer = timer
-    }
-
-    func stopRotationTimer() {
-        rotationTimer?.invalidate()
-        rotationTimer = nil
-    }
 }
 
 private enum PreferenceKey {
     static let displayAssignments = "displayWallpaperAssignments"
+    static let wallpaperAdjustments = "wallpaperAdjustments"
+    static let wallpaperPresets = "wallpaperPresets"
+    static let displayPlaylists = "displayPlaylists"
+    static let playlist = "playlist"
+    static let recentAssetIDs = "recentAssetIDs"
+    static let favorites = "library.favorites"
+    static let savedPlaylists = "savedPlaylists"
+    static let displayArrangement = "displayArrangement"
+    static let mutedDisplayIDs = "mutedDisplayIDs"
+    static let displayProfiles = "displayProfiles"
     static let rotationDisplayIDs = "rotationDisplayIDs"
     static let displayMode = "displayMode"
-    static let autoPauseWhenCovered = "autoPauseWhenCovered"
+    static let playbackRules = "playbackRules"
+    static let shortcuts = "shortcuts"
+    static let beforeRules = "beforeRules"
     static let lockScreenAnimationEnabled = "lockScreenAnimationEnabled"
     static let lastPlayedAssetId = "lastPlayedAssetId"
     static let automaticallyCheckForUpdates = "automaticallyCheckForUpdates"
@@ -1572,7 +1602,7 @@ private enum PreferenceKey {
     static let audioReactiveEnabled = "audioReactiveEnabled"
     static let mediaIntegrationEnabled = "mediaIntegrationEnabled"
     static let preferLiveScenes = "preferLiveScenes"
-    static let wallpaperInteractionEnabled = "wallpaperInteractionEnabled"
+    static let renderQuality = "renderQuality"
     static let hideDesktopItems = "hideDesktopItems"
     static let wallpaperAudioEnabled = "wallpaperAudioEnabled"
     static let wallpaperAudioVolume = "wallpaperAudioVolume"
@@ -1583,6 +1613,7 @@ private enum PreferenceKey {
     static let scannedSortOrder = "scannedSortOrder"
     static let lastImportAt = "lastImportAt"
     static let systemWallpaperEnabled = "systemWallpaperEnabled"
+    static let matchesDesktopPicture = "matchesDesktopPicture"
 }
 
 private func dateAddedSort(_ lhs: WallpaperAsset, _ rhs: WallpaperAsset) -> Bool {
@@ -1601,9 +1632,9 @@ private func dateAddedSort(_ lhs: WallpaperAsset, _ rhs: WallpaperAsset) -> Bool
 // MARK: - System wallpaper mode
 
 extension AppViewModel {
-    /// Brings the extension in line with what each display plays: it takes the displays
-    /// with a playable video (the app then stops its own window there) and gives back the
-    /// rest. Calls made while one runs are folded into one more pass.
+    /// Brings the extension in line with what each display plays. It shows the wallpaper's film while macOS hides
+    /// the app's window; that window stays, for it alone has sound, scripts and answers to the pointer.
+    /// Calls made while one runs are folded into one more pass.
     func scheduleSystemWallpaperSync() {
         guard SystemWallpaperMode.isAvailable else { return }
         if systemWallpaperSyncTask != nil {
@@ -1621,49 +1652,304 @@ extension AppViewModel {
     }
 
     private func syncSystemWallpaper() async {
-        guard systemWallpaperEnabled else {
-            let served = systemWallpaperDisplays
-            do {
-                try systemWallpaperMode.restore()
-            } catch {
-                status = error.localizedDescription
-            }
-            systemWallpaperDisplays = []
-            resumeOwnWallpaper(on: served)
-            return
-        }
         let connected = Set(WallpaperDisplay.connected().map(\.id))
         var playing: [String: WallpaperAsset] = [:]
         for (id, assignment) in displayAssignments where assignment.isPlaying && connected.contains(id) {
             if let asset = libraryAssets.first(where: { $0.id == assignment.assetID }) { playing[id] = asset }
         }
         do {
-            let served = try await systemWallpaperMode.apply(playing)
-            let released = systemWallpaperDisplays.subtracting(served)
-            systemWallpaperDisplays = served
-            if hideDesktopItems {
-                // The extension draws below the icons, so the app keeps its windows on top.
-                resumeOwnWallpaper(on: released.union(served))
-            } else {
-                wallpaperPlayer.stop(on: served)
-                resumeOwnWallpaper(on: released)
+            guard systemWallpaperEnabled else {
+                if matchesDesktopPicture, !playing.isEmpty { try await matchDesktopPicture(to: playing) } else { try systemWallpaperMode.restore() }
+                return
             }
-            if !served.isEmpty, served.count < playing.count {
-                status = L("settings.systemWallpaper.partial")
-            }
+            for asset in playing.values { SceneWallpaperContentFactory.recordForSystemIfNeeded(asset) }
+            _ = try await systemWallpaperMode.apply(playing)
         } catch {
-            let served = systemWallpaperDisplays
-            systemWallpaperDisplays = []
-            resumeOwnWallpaper(on: served)
-            status = error.localizedDescription
+            fail(error)
         }
     }
 
-    private func resumeOwnWallpaper(on displayIDs: Set<String>) {
-        for id in displayIDs.subtracting(wallpaperPlayer.drawnDisplayIDs) {
-            guard let assignment = displayAssignments[id], assignment.isPlaying,
-                  let asset = libraryAssets.first(where: { $0.id == assignment.assetID }) else { continue }
-            try? applyWallpaper(asset, on: [id], remember: false)
+    private func matchDesktopPicture(to playing: [String: WallpaperAsset]) async throws {
+        let shown = systemWallpaperMode.shownPictures(), folder = DesktopPicture.folder, strip = DesktopPicture.strip()
+        var screens: [String: NSScreen] = [:], names: [String: String] = [:]
+        for screen in NSScreen.screens {
+            guard let id = SystemWallpaperMode.displayID(for: screen), let asset = playing[id] else { continue }
+            screens[id] = screen
+            names[id] = DesktopPicture.fileName(assetID: asset.id, propertySuffix: WallpaperPropertyOverrides.cacheSuffix(of: asset), displayID: id, size: screen.frame.size, strip: strip)
         }
+        func isKept(_ id: String) -> Bool {
+            names[id].map { FileManager.default.fileExists(atPath: folder.appending(path: $0).path) } == true
+        }
+        func isDone(_ id: String) -> Bool {
+            shown[id] == names[id] && isKept(id)
+        }
+        if shown.count == names.count, names.keys.allSatisfy(isDone) { return }
+        // Once the new wallpaper has faded in, and not for each one while someone looks through them.
+        if !names.keys.allSatisfy(isKept) { try? await Task.sleep(for: .seconds(4)) }
+        guard !systemWallpaperSyncAgain else { return }
+        var pictures: [String: URL] = [:]
+        for (id, name) in names {
+            let url = folder.appending(path: name)
+            if !isKept(id), let screen = screens[id] {
+                guard let picture = await wallpaperPlayer.picture(on: id),
+                      let topped = DesktopPicture.shaded(picture, menuBar: (screen.frame.maxY - screen.visibleFrame.maxY) / screen.frame.height),
+                      let shaded = DesktopPicture.shaded(topped, strip: strip, width: screen.frame.width) else { continue }
+                try DesktopPicture.write(shaded, to: url)
+            }
+            pictures[id] = url
+        }
+        guard !pictures.isEmpty, !systemWallpaperSyncAgain else { return }
+        try systemWallpaperMode.show(pictures)
+        let kept = Set(pictures.values.map(\.lastPathComponent))
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}
+
+/// Which wallpaper every display shows, and how.
+struct DisplayProfile: Codable, Equatable, Identifiable {
+    var name: String
+    var assignments: [String: DisplayWallpaperAssignment]
+    var playlists: [String: DisplayPlaylist]?
+    var arrangement: DisplayArrangement?
+    var id: String { name }
+}
+
+/// What the browser's Cancel button returns to.
+struct BrowsingState: Equatable {
+    var assignments: [String: DisplayWallpaperAssignment]
+    var adjustments: [WallpaperAsset.ID: WallpaperAdjustments]
+    var playlists: [String: DisplayPlaylist]
+    var arrangement: DisplayArrangement
+    var muted: Set<String>
+}
+
+enum BrowserRequest: Equatable { case library, workshop }
+
+// MARK: - Per-wallpaper settings and playlists
+
+extension AppViewModel {
+    func adjustments(for id: WallpaperAsset.ID) -> WallpaperAdjustments { adjustments[id] ?? WallpaperAdjustments() }
+
+    func updateAdjustments(for asset: WallpaperAsset, _ change: (inout WallpaperAdjustments) -> Void) {
+        var value = adjustments(for: asset.id)
+        change(&value)
+        let before = adjustments(for: asset.id)
+        guard value != before else { return }
+        adjustments[asset.id] = value == WallpaperAdjustments() ? nil : value
+        wallpaperPlayer.setAdjustments(value, for: asset)
+        store(adjustments, forKey: PreferenceKey.wallpaperAdjustments)
+        if let mode = value.displayMode, mode != before.displayMode { show(asset, in: mode) }
+        if asset.kind == .scene, value.properties != before.properties { followSettings(of: asset) }
+    }
+
+    /// What macOS shows by itself is made anew once the user has stopped changing a scene.
+    private func followSettings(of asset: WallpaperAsset) {
+        settingsFollowUp?.cancel()
+        settingsFollowUp = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled else { return }
+            refreshLockScreenAnimationConfigurationAfterSceneVideoRender(assetId: asset.id)
+            if displayAssignments.values.contains(where: { $0.isPlaying && $0.assetID == asset.id }) { scheduleSystemWallpaperSync() }
+        }
+    }
+
+    private func show(_ asset: WallpaperAsset, in mode: WallpaperDisplayMode) {
+        let ids = Set(displayAssignments.filter { $0.value.assetID == asset.id && $0.value.displayMode != mode }.keys)
+        guard !ids.isEmpty else { return }
+        for id in ids { displayAssignments[id]?.displayMode = mode }
+        wallpaperPlayer.setDisplayMode(mode, on: ids)
+        saveDisplayAssignments()
+        if lockScreenAnimationEnabled, let active = lastActiveWallpaper, active.id == asset.id { _ = refreshLockScreenAnimationConfiguration(asset: active) }
+    }
+
+    /// All that is set for the wallpaper, with the alignment it is shown in.
+    func completeAdjustments(for asset: WallpaperAsset) -> WallpaperAdjustments {
+        var value = adjustments(for: asset.id)
+        value.displayMode = value.displayMode ?? shownDisplayMode(of: asset)
+        return value
+    }
+
+    /// Takes over a whole set. One from before alignment was part of it leaves the alignment alone.
+    func replaceAdjustments(for asset: WallpaperAsset, with new: WallpaperAdjustments) {
+        updateAdjustments(for: asset) {
+            let mode = $0.displayMode
+            $0 = new
+            $0.displayMode = new.displayMode ?? mode
+        }
+    }
+
+    func resetAdjustments(for asset: WallpaperAsset) {
+        updateAdjustments(for: asset) {
+            $0 = WallpaperAdjustments()
+            $0.displayMode = .fill
+        }
+    }
+
+    func savePreset(named name: String, for asset: WallpaperAsset) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let preset = WallpaperPreset(name: name, adjustments: completeAdjustments(for: asset))
+        if let index = presets[asset.id]?.firstIndex(where: { $0.name == name }) {
+            presets[asset.id]?[index] = preset
+        } else {
+            presets[asset.id, default: []].append(preset)
+        }
+        store(presets, forKey: PreferenceKey.wallpaperPresets)
+    }
+
+    /// Gives every wallpaper the look of this one; what only this one has stays with it.
+    func applyAdjustmentsEverywhere(from asset: WallpaperAsset) {
+        let shared = completeAdjustments(for: asset)
+        for other in libraryAssets where other.id != asset.id {
+            updateAdjustments(for: other) { value in
+                let properties = value.properties
+                value = shared
+                value.properties = properties
+            }
+        }
+    }
+
+    func applyPreset(_ preset: WallpaperPreset, to asset: WallpaperAsset) {
+        replaceAdjustments(for: asset, with: preset.adjustments)
+    }
+
+    func deletePreset(_ preset: WallpaperPreset, of asset: WallpaperAsset) {
+        presets[asset.id]?.removeAll { $0.name == preset.name }
+        store(presets, forKey: PreferenceKey.wallpaperPresets)
+    }
+
+    func savePlaylists() { store(displayPlaylists, forKey: PreferenceKey.displayPlaylists) }
+
+    func toggleFavorite(_ id: WallpaperAsset.ID) {
+        if favorites.remove(id) == nil { favorites.insert(id) }
+    }
+
+    func storeSavedPlaylists() { store(savedPlaylists, forKey: PreferenceKey.savedPlaylists) }
+
+    // MARK: Cancel
+
+    var isBrowsing: Bool { browsingStart != nil }
+
+    /// The browser shows every choice on the desktop at once; Cancel undoes all of them.
+    func beginBrowsing() {
+        guard browsingStart == nil else { return }
+        browsingStart = BrowsingState(assignments: displayAssignments, adjustments: adjustments, playlists: displayPlaylists, arrangement: displayArrangement, muted: mutedDisplayIDs)
+    }
+
+    func endBrowsing() { browsingStart = nil }
+
+    func cancelBrowsing() {
+        guard let start = browsingStart else { return }
+        browsingStart = nil
+        beginApplicationIntent()
+        displayArrangement = start.arrangement
+        if mutedDisplayIDs != start.muted { mutedDisplayIDs = start.muted }
+        let connected = Set(connectedDisplays.map(\.id))
+        requestedPlayback = [:]
+        wallpaperPlayer.cancelPendingPlayback(on: connected)
+        for asset in libraryAssets where adjustments(for: asset.id) != start.adjustments[asset.id] ?? WallpaperAdjustments() {
+            updateAdjustments(for: asset) { $0 = start.adjustments[asset.id] ?? WallpaperAdjustments() }
+        }
+        displayPlaylists = start.playlists
+        savePlaylists()
+        updatePlaylistRuns()
+        showAssignments(start.assignments, on: connected)
+    }
+
+    /// Changes only the displays that show something else.
+    func showAssignments(_ saved: [String: DisplayWallpaperAssignment], on ids: Set<String>) {
+        for id in ids {
+            let before = displayAssignments[id], wanted = saved[id]
+            guard before != wanted else { continue }
+            if let mode = wanted?.displayMode, before?.displayMode != mode {
+                displayAssignments[id]?.displayMode = mode
+                wallpaperPlayer.setDisplayMode(mode, on: [id])
+            }
+            let asset = wanted?.isPlaying == true ? libraryAssets.first { $0.id == wanted?.assetID && $0.supportStatus == .playable } : nil
+            if let asset {
+                guard before?.assetID != asset.id || before?.isPlaying != true else { continue }
+                do { try applyWallpaper(asset, on: [id], mode: wanted?.displayMode) } catch { fail(error) }
+            } else {
+                requestedPlayback[id] = nil
+                wallpaperPlayer.stop(on: [id])
+                displayAssignments[id] = wanted ?? before
+                displayAssignments[id]?.isPlaying = false
+            }
+        }
+        saveDisplayAssignments()
+        scheduleSystemWallpaperSync()
+    }
+
+    func saveDisplayProfile(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let connected = Set(connectedDisplays.map(\.id))
+        let profile = DisplayProfile(name: name, assignments: displayAssignments.filter { connected.contains($0.key) },
+                                     playlists: displayPlaylists.filter { connected.contains($0.key) }, arrangement: displayArrangement)
+        displayProfiles.removeAll { $0.name == name }
+        displayProfiles.append(profile)
+        store(displayProfiles, forKey: PreferenceKey.displayProfiles)
+    }
+
+    func deleteDisplayProfile(_ profile: DisplayProfile) {
+        displayProfiles.removeAll { $0.name == profile.name }
+        store(displayProfiles, forKey: PreferenceKey.displayProfiles)
+    }
+
+    /// Displays the profile does not know keep what they show.
+    func applyDisplayProfile(_ profile: DisplayProfile) {
+        beginApplicationIntent()
+        displayArrangement = profile.arrangement ?? displayArrangement
+        let ids = Set(connectedDisplays.map(\.id).filter { profile.assignments[$0] != nil })
+        for id in ids { displayPlaylists[id] = profile.playlists?[id] }
+        savePlaylists()
+        updatePlaylistRuns()
+        showAssignments(profile.assignments, on: ids)
+    }
+
+    /// Runs with every library load, so settings of removed wallpapers go with them.
+    private func loadWallpaperSettings() {
+        let ids = Set(libraryAssets.map(\.id))
+        adjustments = (load(forKey: PreferenceKey.wallpaperAdjustments) ?? [:]).filter { ids.contains($0.key) }
+        presets = (load(forKey: PreferenceKey.wallpaperPresets) ?? [:]).filter { ids.contains($0.key) }
+        displayPlaylists = (load(forKey: PreferenceKey.displayPlaylists) ?? oldPlaylists()).mapValues { saved in
+            var playlist = saved
+            playlist.items.removeAll { !ids.contains($0) }
+            playlist.nightItems.removeAll { !ids.contains($0) }
+            return playlist
+        }
+        favorites = load(forKey: PreferenceKey.favorites) ?? []
+        savedPlaylists = load(forKey: PreferenceKey.savedPlaylists) ?? []
+        displayProfiles = load(forKey: PreferenceKey.displayProfiles) ?? []
+        for asset in libraryAssets {
+            if let value = adjustments[asset.id] { wallpaperPlayer.setAdjustments(value, for: asset) }
+        }
+    }
+
+    /// Earlier versions had one playlist for all displays, a switch for it, and played the whole library when it was empty.
+    private func oldPlaylists() -> [String: DisplayPlaylist] {
+        let isRotating = userDefaults.bool(forKey: PreferenceKey.rotationEnabled)
+        var playlist = DisplayPlaylist(items: load(forKey: PreferenceKey.playlist) ?? [])
+        if playlist.items.isEmpty, isRotating { playlist.items = playableLibraryAssets.map(\.id) }
+        guard !playlist.items.isEmpty else { return [:] }
+        playlist.options.timing = isRotating ? .timer : .never
+        playlist.options.isShuffled = userDefaults.bool(forKey: PreferenceKey.rotationShuffle)
+        let interval = userDefaults.double(forKey: PreferenceKey.rotationInterval)
+        playlist.options.minutes = max(1, Int(((interval > 0 ? interval : 300) / 60).rounded()))
+        let chosen = userDefaults.stringArray(forKey: PreferenceKey.rotationDisplayIDs) ?? []
+        let displays = isRotating && !chosen.isEmpty ? chosen : connectedDisplays.map(\.id)
+        let playlists = Dictionary(uniqueKeysWithValues: Set(displays).map { ($0, playlist) })
+        store(playlists, forKey: PreferenceKey.displayPlaylists)
+        return playlists
+    }
+
+    private func store<Value: Encodable>(_ value: Value, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) { userDefaults.set(data, forKey: key) }
+    }
+
+    private func load<Value: Decodable>(forKey key: String) -> Value? {
+        userDefaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
     }
 }

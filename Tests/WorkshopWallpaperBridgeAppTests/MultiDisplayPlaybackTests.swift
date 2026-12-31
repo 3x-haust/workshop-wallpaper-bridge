@@ -199,13 +199,30 @@ final class MultiDisplayPlaybackTests: XCTestCase {
         XCTAssertEqual(sessions.assignments[right.id]?.mode, .fit)
     }
 
+    func testStoppedDisplaysCloseTheirWallpaperAndGetItBack() throws {
+        let sessions = makeSessions()
+        _ = sessions.reconcile([left, right])
+        try sessions.play(asset: asset("same"), on: [left.id, right.id], mode: .fit)
+        let first = try XCTUnwrap(sessions.windows[left.id] as? WindowSpy)
+        sessions.setStopped([left.id])
+        XCTAssertTrue(first.closed)
+        XCTAssertNil(sessions.windows[left.id])
+        XCTAssertNotNil(sessions.windows[right.id])
+        // Chosen meanwhile: it waits as well.
+        try sessions.play(asset: asset("new"), on: [left.id], mode: .fit)
+        XCTAssertNil(sessions.windows[left.id])
+        sessions.setStopped([])
+        XCTAssertNotNil(sessions.windows[left.id])
+        XCTAssertEqual(sessions.assignments[left.id]?.asset.id, "new")
+    }
+
     func testWindowServerCoordinatesSupportAboveBelowAndNegativeOrigins() {
         for (frame, expected) in [
             (CGRect(x: -1000, y: 0, width: 1000, height: 800), CGRect(x: -1000, y: 182, width: 1000, height: 800)),
             (CGRect(x: 0, y: 982, width: 1000, height: 800), CGRect(x: 0, y: -800, width: 1000, height: 800)),
             (CGRect(x: 0, y: -800, width: 1000, height: 800), CGRect(x: 0, y: 982, width: 1000, height: 800))
         ] {
-            XCTAssertEqual(DesktopVisibilityMonitor.windowServerFrame(frame, primaryTop: 982), expected)
+            XCTAssertEqual(DesktopObserver.serverFrame(frame, primaryTop: 982), expected)
         }
     }
 
@@ -241,7 +258,6 @@ private final class WindowSpy: DisplayWallpaperWindow {
     func updateDisplay(_ display: WallpaperDisplay) { self.display = display; layoutChanges += 1 }
     func setSuspended(_ suspended: Bool) { self.suspended = suspended }
     func setDisplayMode(_ mode: WallpaperDisplayMode) { self.mode = mode }
-    func setInteractionEnabled(_ enabled: Bool) {}
     func setAudio(enabled: Bool, volume: Double) {}
     func reassertDesktopOrder() {}
 }

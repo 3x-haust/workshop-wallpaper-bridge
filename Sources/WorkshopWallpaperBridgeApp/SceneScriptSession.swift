@@ -14,7 +14,21 @@ final class SceneScriptSession {
     private var pendingResponse: Data?
     var onChanges: (([[String: Any]]) -> Void)?
     var onObjectChanges: (([[String: Any]]) -> Void)?
+    /// Layers a script added, and the drawing order once it changes.
+    var onStructure: (([[String: Any]], [Int]?) -> Void)?
+    /// Sounds, particles and films a script starts or stops, and where it put the camera.
+    var onCommands: (([[String: Any]]) -> Void)?
+    var onCamera: (([String: Any]) -> Void)?
+    /// Settings of the scene itself, shapes that scripts build, and what they want to keep between starts.
+    var onScene: (([String: Any]) -> Void)?
+    var onMeshes: (([[String: Any]]) -> Void)?
+    var onStorage: (([String: [String: String]]) -> Void)?
+    private var late: [[String: Any]] = [], changes: [[String: Any]] = []
     var onDiagnostic: ((String) -> Void)?
+    /// After every answer, and when the session gives up.
+    var onStep: (() -> Void)?
+    /// Whether an answer is still to come.
+    var isRunning: Bool { inFlight }
 
     init(plan: SceneRenderPlan, projectURL: URL) {
         configuration = Self.configuration(plan: plan, projectURL: projectURL)
@@ -43,17 +57,32 @@ final class SceneScriptSession {
                 "userProperties": projectProperties(at: projectURL), "language": Locale.current.language.languageCode?.identifier ?? "en"]
     }
 
-    /// Read defaults only from the selected project's own bounded, non-symlink file.
+    /// The project's defaults with the user's changes on top.
     static func projectProperties(at root: URL) -> [String: Any] {
-        let directory = root.standardizedFileURL.resolvingSymlinksInPath()
-        let url = directory.appending(path: "project.json")
-        guard url.resolvingSymlinksInPath().deletingLastPathComponent() == directory,
-              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_048_576,
-              let data = try? Data(contentsOf: url),
-              let project = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let general = project["general"] as? [String: Any],
-              let properties = general["properties"] as? [String: [String: Any]] else { return [:] }
-        return properties.compactMapValues { $0["value"] }
+        let properties = WallpaperProjectFile.general(at: root)["properties"] as? [String: [String: Any]] ?? [:]
+        let changed = WallpaperPropertyOverrides.shared.properties(projectDirectory: root)
+        var values = properties.compactMapValues { $0["value"] }.merging(changed.mapValues(\.json)) { $1 }
+        for (name, property) in properties where isShortcut(property) { values[name] = WallpaperShortcut.note(changed[name]?.argument ?? "") }
+        return values
+    }
+
+    private static func isShortcut(_ property: [String: Any]) -> Bool { (property["type"] as? String)?.lowercased() == "usershortcut" }
+
+    /// What the user chose for a click that a script reports.
+    static func shortcut(_ name: String, at root: URL) -> WallpaperShortcut? {
+        guard let property = (WallpaperProjectFile.general(at: root)["properties"] as? [String: [String: Any]])?[name], isShortcut(property) else { return nil }
+        return WallpaperPropertyOverrides.shared.properties(projectDirectory: root)[name].flatMap { WallpaperShortcut($0.argument) }
+    }
+
+    /// Settings the user has changed, and the values of the scene that follow them.
+    func change(_ changes: [String: Any]) { self.changes.append(changes) }
+
+    /// What the engine found in the files of layers that scripts made.
+    func append(layers: [[String: Any]]) { if late.count < 4096 { late += layers } }
+
+    /// The kinds of the project's settings, by name.
+    static func propertyTypes(at root: URL) -> [String: String] {
+        (WallpaperProjectFile.general(at: root)["properties"] as? [String: [String: Any]] ?? [:]).compactMapValues { $0["type"] as? String }
     }
 
     @discardableResult
@@ -67,7 +96,13 @@ final class SceneScriptSession {
         var frame = frame
         frame["frameTime"] = max(0, time - previousTime)
         var request: [String: Any] = ["frame": frame, "resized": previousSize != nil && previousSize != size]
-        if let configuration { request["configure"] = configuration }
+        if let configuration { request["configure"] = configuration } else {
+            if !late.isEmpty { request["append"] = late; late = [] }
+            if !changes.isEmpty {
+                let next = changes.removeFirst()
+                request["changed"] = next["changed"]; request["rebased"] = next["rebased"]
+            }
+        }
         guard JSONSerialization.isValidJSONObject(request),
               let data = try? JSONSerialization.data(withJSONObject: request) else {
             inFlight = false
@@ -79,11 +114,12 @@ final class SceneScriptSession {
         previousSize = size
         Task { [weak self, process] in
             do {
-                let response = try await process.exchange(data, timeout: isFirst ? 2 : 0.25)
+                let response = try await process.exchange(data, timeout: isFirst ? 10 : 2)
                 guard let self, !self.closed, self.generation == token else { return }
                 self.inFlight = false
                 if self.suspended { self.pendingResponse = response }
                 else { self.deliver(response) }
+                self.onStep?()
             } catch {
                 guard let self, !self.closed, self.generation == token else { return }
                 self.inFlight = false
@@ -95,11 +131,18 @@ final class SceneScriptSession {
 
     private func deliver(_ data: Data) {
         guard let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let layers = result["layers"] as? [[String: Any]], layers.count <= 256 else {
+              let layers = result["layers"] as? [[String: Any]] else {
             fail("Invalid SceneScript output."); return
         }
+        let created = (result["created"] as? [[String: Any]] ?? []).prefix(4096), order = result["order"] as? [Int]
+        if let meshes = result["meshes"] as? [[String: Any]] { onMeshes?(meshes) }
+        if !created.isEmpty || order != nil { onStructure?(Array(created), order) }
         onChanges?(layers)
-        if let objects = result["objects"] as? [[String: Any]], objects.count <= 128 { onObjectChanges?(objects) }
+        if let commands = result["commands"] as? [[String: Any]] { onCommands?(commands) }
+        if let camera = result["camera"] as? [String: Any] { onCamera?(camera) }
+        if let objects = result["objects"] as? [[String: Any]], !objects.isEmpty { onObjectChanges?(objects) }
+        if let scene = result["scene"] as? [String: Any] { onScene?(scene) }
+        if let storage = result["storage"] as? [String: [String: String]] { onStorage?(storage) }
         if let errors = result["errors"] as? [[String: Any]], let first = errors.first {
             onDiagnostic?("SceneScript · \(first["layer"] ?? "?") / \(first["property"] ?? "?"): \(first["message"] ?? "Error")")
         }
@@ -116,6 +159,7 @@ final class SceneScriptSession {
     private func fail(_ message: String) {
         onDiagnostic?(message)
         close()
+        onStep?()
     }
 
     func close() {

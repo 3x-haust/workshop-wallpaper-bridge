@@ -15,23 +15,18 @@ struct WorkshopAuthenticationView: View {
     private var busy: Bool { workshop.isBusy || model.isWorking }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack {
-                Label(model.L("workshop.browser.account"), systemImage: "person.crop.circle")
-                    .font(.title2.weight(.semibold))
-                Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.L("common.close"))
-                    .keyboardShortcut(.cancelAction)
-            }
+        BrowserDialog(title: model.L("workshop.browser.account"), symbol: .user, closeLabel: model.L("common.close")) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(workshop.account ?? model.L("workshop.account.disconnected"))
-                        .font(.headline)
+                    HStack(spacing: 7) {
+                        Circle().fill(workshop.isAuthenticated ? BrowserPalette.online : BrowserPalette.secondary.opacity(0.6))
+                            .frame(width: 8, height: 8)
+                        Text(workshop.account ?? model.L("workshop.account.disconnected"))
+                            .font(.browser(16))
+                    }
                     HStack(alignment: .top, spacing: 8) {
                         Text(model.L(workshop.hasSavedSession ? "workshop.credentials.saved" : "workshop.credentials.automatic"))
-                            .font(.callout).foregroundStyle(BrowserPalette.secondary)
+                            .font(.browser(14)).foregroundStyle(BrowserPalette.secondary)
                         HelpPopoverButton(title: model.L("workshop.credentials.title"), message: model.L("workshop.credentials.help"))
                     }
                     if workshop.isAuthenticated {
@@ -40,26 +35,28 @@ struct WorkshopAuthenticationView: View {
                     } else {
                         if workshop.hasSavedSession {
                             Button(model.L("workshop.resume")) { workshop.resume() }
-                                .buttonStyle(.borderedProminent).disabled(busy)
+                                .buttonStyle(BrowserButtonStyle(kind: .primary, height: 28)).disabled(busy)
                         }
-                        Picker(model.L("workshop.login.method"), selection: $passwordLogin) {
-                            Text(model.L("workshop.login.qr.method")).tag(false)
-                            Text(model.L("workshop.login.password.method")).tag(true)
+                        HStack(spacing: 18) {
+                            methodButton("workshop.login.qr.method", usesPassword: false)
+                            methodButton("workshop.login.password.method", usesPassword: true)
                         }
-                        .pickerStyle(.segmented).disabled(busy)
+                        .disabled(busy)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(model.L("workshop.login.method"))
                         if passwordLogin {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(model.L("workshop.login.username")).font(.caption)
+                                Text(model.L("workshop.login.username")).font(.browser(12.6))
                                 TextField(model.L("workshop.login.username"), text: $username)
                                     .textContentType(.username)
-                                Text(model.L("workshop.login.password")).font(.caption)
+                                Text(model.L("workshop.login.password")).font(.browser(12.6))
                                 SecureField(model.L("workshop.login.password"), text: $password)
                                     .textContentType(.password).onSubmit(login)
                                 Button(model.L("workshop.login.submit"), action: login)
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(BrowserButtonStyle(kind: .primary, height: 28))
                                     .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
                             }
-                            .textFieldStyle(.roundedBorder).disabled(busy)
+                            .disabled(busy)
                         } else if let value = workshop.qrURL {
                             HStack(spacing: 18) {
                                 if let image = Self.qrImage(value) {
@@ -69,31 +66,31 @@ struct WorkshopAuthenticationView: View {
                                 } else {
                                     Text(model.L("workshop.auth.qr.unavailable"))
                                 }
-                                Text(model.L("workshop.auth.scan")).font(.callout)
+                                Text(model.L("workshop.auth.scan")).font(.browser(14))
                             }
                         } else {
                             Button(model.L("workshop.login.qr")) { workshop.loginQR() }
-                                .buttonStyle(.borderedProminent).disabled(busy)
+                                .buttonStyle(BrowserButtonStyle(kind: .primary, height: 28)).disabled(busy)
                         }
                         if let prompt = workshop.authPrompt {
                             if prompt == "emailCode" || prompt == "twoFactor" {
                                 Text(model.L(prompt == "emailCode" ? "workshop.auth.emailCode" : "workshop.auth.twoFactor"))
-                                    .font(.callout)
+                                    .font(.browser(14))
                                 HStack {
                                     SecureField(model.L("workshop.auth.code"), text: $guardCode)
-                                        .textFieldStyle(.roundedBorder).onSubmit(submitGuard)
+                                        .onSubmit(submitGuard)
                                     Button(model.L("workshop.auth.submit"), action: submitGuard)
                                         .disabled(guardCode.isEmpty || !workshop.canCancel)
                                 }
                             } else if prompt == "mobileApproval" {
-                                Text(model.L("workshop.auth.mobileApproval")).font(.callout)
+                                Text(model.L("workshop.auth.mobileApproval")).font(.browser(14))
                             }
                         }
                     }
-                    Divider()
+                    Rectangle().fill(BrowserPalette.border).frame(height: 1)
                     HStack(alignment: .top) {
                         if workshop.isBusy { ProgressView().controlSize(.small) }
-                        Text(model.L(workshop.statusKey)).font(.caption).foregroundStyle(BrowserPalette.secondary)
+                        Text(model.L(workshop.statusKey)).font(.browser(12.6)).foregroundStyle(BrowserPalette.secondary)
                         Spacer()
                         if workshop.canCancel {
                             Button(model.L("common.cancel")) { workshop.cancel() }
@@ -105,12 +102,12 @@ struct WorkshopAuthenticationView: View {
                             .disabled(busy)
                     }
                 }
+                .browserScroller()
+                .buttonStyle(BrowserButtonStyle(height: 28))
                 .padding(.vertical, 2)
             }
         }
-        .padding(24).frame(width: 500).frame(maxHeight: 620)
-        .background(BrowserPalette.sidebar).foregroundStyle(BrowserPalette.text)
-        .preferredColorScheme(.dark).tint(BrowserPalette.accent)
+        .frame(width: 500).frame(maxHeight: 620)
         .confirmationDialog(model.L("workshop.credentials.delete.title"), isPresented: $confirmsDeletion, titleVisibility: .visible) {
             Button(model.L("workshop.credentials.delete"), role: .destructive) { workshop.deleteSavedAuthentication() }
                 .disabled(busy)
@@ -126,8 +123,19 @@ struct WorkshopAuthenticationView: View {
         .onDisappear {
             password = ""
             guardCode = ""
-            if workshop.operation == "login" { workshop.cancel() }
+            if workshop.isSigningIn { workshop.cancel() }
         }
+    }
+
+    private func methodButton(_ key: String, usesPassword: Bool) -> some View {
+        let isSelected = passwordLogin == usesPassword
+        return Button { passwordLogin = usesPassword } label: {
+            BrowserLabel(model.L(key), isSelected ? .radioOn : .radioOff)
+                .font(.browser(14)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isSelected ? BrowserPalette.text : BrowserPalette.secondary)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func login() {

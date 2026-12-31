@@ -54,13 +54,40 @@ final class LocalWebInteractionTests: XCTestCase {
         try await snapshot(view, name: "cube")
     }
 
+    func testLocalCubeTurnsWhenDraggedThroughTheDesktop() async throws {
+        let (view, window) = try openProject(environmentKey: "WWB_LOCAL_CUBE_PROJECT")
+        let desktop = try XCTUnwrap(window as? DesktopWallpaperWindow)
+        defer { desktop.receivesDesktopClicks = false; view.prepareForClose(); window.contentView = nil; window.close() }
+        window.setContentSize(CGSize(width: 1728, height: 1117))
+        desktop.ignoresMouseEvents = true
+        desktop.receivesDesktopClicks = true
+        try await waitFor(view, expression: "!!window.cube && cube.mouseControlsEnabled && cube.twistQueue.future.length === 0 && cube.isTweening() === 0", timeout: 20)
+        try await snapshot(view, name: "desktop-before")
+        func drag(_ start: CGPoint, _ step: CGPoint) async throws {
+            func send(_ type: NSEvent.EventType, _ count: Double) async throws {
+                desktop.receiveDesktopEvent(type, at: CGPoint(x: window.frame.minX + start.x + step.x * count, y: window.frame.maxY - start.y - step.y * count), clicks: 1)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            try await send(.leftMouseDown, 0)
+            for count in 1...12 { try await send(.leftMouseDragged, Double(count)) }
+            try await send(.leftMouseUp, 12)
+        }
+        let turns = try await view.webView.evaluateJavaScript("cube.twistQueue.history.length") as? Int
+        try await drag(CGPoint(x: 800, y: 600), CGPoint(x: 0, y: 12))
+        try await waitFor(view, expression: "cube.twistQueue.history.length > \(try XCTUnwrap(turns))", timeout: 5)
+        try await waitFor(view, expression: "cube.isTweening() === 0")
+        try await snapshot(view, name: "desktop-slice")
+        try await drag(CGPoint(x: 300, y: 500), CGPoint(x: 25, y: 0))
+        try await Task.sleep(for: .seconds(1))
+        try await snapshot(view, name: "desktop-turn")
+    }
+
     private func openProject(environmentKey: String) throws -> (RestrictedWebWallpaperView, NSWindow) {
         guard let path = ProcessInfo.processInfo.environment[environmentKey] else { throw XCTSkip("Set \(environmentKey) to an owned local web project") }
         let root = URL(filePath:path).standardizedFileURL.resolvingSymlinksInPath()
         let view = RestrictedWebWallpaperView(url:root.appending(path:"index.html"),readAccessURL:root,frame:CGRect(x:0,y:0,width:1440,height:900))
         let window = DesktopWallpaperWindow(contentRect:CGRect(x:-10000,y:-10000,width:1440,height:900),styleMask:.borderless,backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false
-        window.setInteractionEnabled(true)
         window.contentView = view
         window.orderFrontRegardless()
         view.webView.configuration.userContentController.addUserScript(WKUserScript(source:"window.__testErrors=[]; addEventListener('error',e=>__testErrors.push(String(e.message)));",injectionTime:.atDocumentStart,forMainFrameOnly:true))

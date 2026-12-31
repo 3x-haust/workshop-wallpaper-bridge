@@ -13,11 +13,12 @@ final class WallpaperPlayer {
     private lazy var sessions: DisplayPlaybackSessions = {
         let sessions = DisplayPlaybackSessions { [makeWindow] asset, display, mode, audio, volume in
             guard let entrypoint = asset.entrypoint else { throw PlaybackError.missingEntrypoint }
-            return try makeWindow(asset, URL(filePath: entrypoint), display.frame, mode, audio, volume)
+            let make = { frame in try self.makeWindow(asset, URL(filePath: entrypoint), frame, mode, audio, volume) }
+            return display.parts.isEmpty ? try make(display.frame) : try JoinedWallpaperWindow(display, make: make)
         }
         sessions.playbackStatusHandler = { [weak self] event in
             guard let self else { return }
-            if case .ready = event { self.updateVisibilityState() }
+            if case .ready = event { self.followRules() }
             self.playbackStatusHandler?(event)
         }
         return sessions
@@ -27,25 +28,32 @@ final class WallpaperPlayer {
     private let makeWindow: (WallpaperAsset, URL, CGRect, WallpaperDisplayMode, Bool, Double) throws -> any WallpaperWindowControlling
     private var playbackStatusHandler: ((WallpaperPlaybackEvent) -> Void)?
     var errorHandler: ((String) -> Void)?
-    private var autoPauseWhenCovered: Bool { sessions.autoPauseWhenCovered }
+    private(set) var rules = PlaybackRules()
+    /// Told about the rules that show something else now, whenever that changes.
+    var ruleLoadHandler: (([AppRule]) -> Void)?
+    /// Nothing until the rules were looked at once.
+    private var loadingRules: [AppRule]?
+    private var isStoppedByHand = false
+    private let isSimulated: Bool
+    /// Such rules matter even while nothing plays.
+    private var watchesApps: Bool { rules.apps.contains { $0.action.needsTarget } }
+    private let look: (@MainActor ([WallpaperDisplay], PlaybackRules) -> DesktopSituation)?
 
     func setPlaybackStatusHandler(_ handler: @escaping (WallpaperPlaybackEvent) -> Void) {
         playbackStatusHandler = handler
     }
-    private var interactionEnabled = false
     private var visibilityTimer: Timer?
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var coveredSince: [String: Date] = [:]
     private var systemSleeping = false
     private var screensSleeping = false
-    private var pendingAutoSuspension: DispatchWorkItem?
-    private let visibilityMonitor = DesktopVisibilityMonitor()
+    private var pendingSceneRefresh: DispatchWorkItem?
 
     init(
         screenFrames: (() -> [CGRect])? = nil,
         makeWindow: @escaping (WallpaperAsset, URL, CGRect, WallpaperDisplayMode, Bool, Double) throws -> any WallpaperWindowControlling = {
             try WallpaperWindow(asset: $0, url: $1, frame: $2, displayMode: $3, audioEnabled: $4, audioVolume: $5)
-        }
+        },
+        look: (@MainActor ([WallpaperDisplay], PlaybackRules) -> DesktopSituation)? = nil
     ) {
         if let screenFrames {
             connectedDisplays = {
@@ -58,44 +66,41 @@ final class WallpaperPlayer {
             connectedDisplays = { WallpaperDisplay.connected() }
         }
         self.makeWindow = makeWindow
+        isSimulated = screenFrames != nil
+        self.look = look
     }
 
     func play(
         asset: WallpaperAsset,
-        autoPauseWhenCovered: Bool = true,
         displayMode: WallpaperDisplayMode = .fit,
         audioEnabled: Bool? = nil,
         audioVolume: Double? = nil
     ) throws {
-        try play(asset: asset, on: Set(connectedDisplays().map(\.id)),
-                 autoPauseWhenCovered: autoPauseWhenCovered, displayMode: displayMode,
+        try play(asset: asset, on: Set(connectedDisplays().map(\.id)), displayMode: displayMode,
                  audioEnabled: audioEnabled, audioVolume: audioVolume)
     }
 
     func play(
-        asset: WallpaperAsset, on displayIDs: Set<String>,
-        autoPauseWhenCovered: Bool, displayMode: WallpaperDisplayMode,
+        asset: WallpaperAsset, on displayIDs: Set<String>, displayMode: WallpaperDisplayMode,
         audioEnabled: Bool?, audioVolume: Double?
     ) throws {
-        try play(asset: asset, on: displayIDs, autoPauseWhenCovered: autoPauseWhenCovered,
+        try play(asset: asset, on: displayIDs,
                  displayMode: displayMode, audioEnabled: audioEnabled, audioVolume: audioVolume,
                  completion: { _ in })
     }
 
     func play(
-        asset: WallpaperAsset, on displayIDs: Set<String>,
-        autoPauseWhenCovered: Bool, displayMode: WallpaperDisplayMode,
+        asset: WallpaperAsset, on displayIDs: Set<String>, displayMode: WallpaperDisplayMode,
         audioEnabled: Bool?, audioVolume: Double?,
         completion: @escaping (Result<Set<String>, Error>) -> Void
     ) throws {
         report(sessions.reconcile(connectedDisplays()))
-        sessions.interactionEnabled = interactionEnabled
         try sessions.play(asset: asset, on: displayIDs, mode: displayMode,
-                          audioEnabled: audioEnabled, audioVolume: audioVolume,
-                          autoPauseWhenCovered: autoPauseWhenCovered, completion: completion)
+                          audioEnabled: audioEnabled, audioVolume: audioVolume, completion: completion)
         startLifecycleObservers()
         startVisibilityTimer()
-        updateVisibilityState()
+        listen()
+        followRules()
     }
 
     func cancelPendingPlayback() {
@@ -106,11 +111,19 @@ final class WallpaperPlayer {
         sessions.cancelPendingPlayback(on: displayIDs)
     }
 
-    /// Updates mouse handling on current and future wallpaper windows.
-    func setInteractionEnabled(_ enabled: Bool) {
-        interactionEnabled = enabled
-        sessions.interactionEnabled = enabled
-        sessions.applySettings()
+    func setPaused(_ paused: Bool) { sessions.setPaused(paused) }
+
+    func picture(on displayID: String) async -> CGImage? { await sessions.windows[displayID]?.picture() }
+
+    func setMuted(_ displayIDs: Set<String>) { sessions.setMuted(displayIDs) }
+
+    /// After the displays were cut up or joined differently.
+    func rearrangeDisplays() { reopenAfterScreenFrameChange() }
+
+    var pausedDisplayIDs: Set<String> { sessions.suspendedDisplayIDs }
+
+    func setNextTransition(_ transition: WallpaperTransition, duration: TimeInterval, on displayIDs: Set<String>) {
+        sessions.setNextTransition(transition, duration: duration, on: displayIDs)
     }
 
     /// Raises current and future wallpaper windows over desktop icons and widgets.
@@ -128,6 +141,24 @@ final class WallpaperPlayer {
         sessions.setAudioSettings(enabled: enabled, volume: volume)
     }
 
+    func setAdjustments(_ adjustments: WallpaperAdjustments, for asset: WallpaperAsset) {
+        let previous = sessions.adjustments[asset.id]?.properties ?? [:]
+        WallpaperPropertyOverrides.shared.set(adjustments.properties, projectDirectory: asset.projectDirectory)
+        sessions.setAdjustments(adjustments, assetID: asset.id)
+        // Web wallpapers and scenes of the built-in engine take new values while running; any other scene is loaded again with them.
+        guard asset.kind == .scene, previous != adjustments.properties, isPlaying(assetID: asset.id), !sessions.followsProperties(assetID: asset.id) else { return }
+        reloadSceneSoon(asset)
+    }
+
+    func reloadSceneSoon(_ asset: WallpaperAsset) {
+        pendingSceneRefresh?.cancel()
+        let refresh = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.refreshIfNeeded(afterSceneVideoRenderFor: asset.id) }
+        }
+        pendingSceneRefresh = refresh
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: refresh)
+    }
+
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) {
         setDisplayMode(displayMode, on: Set(sessions.assignments.keys).union(sessions.pendingDisplayIDs))
     }
@@ -136,13 +167,21 @@ final class WallpaperPlayer {
         sessions.setMode(mode, on: displayIDs)
     }
 
-    func setAutoPauseWhenCovered(_ enabled: Bool) {
-        sessions.setAutoPauseWhenCovered(enabled)
-        if !enabled {
-            cancelPendingAutoSuspension()
-            setSuspended(false)
-        }
-        updateVisibilityState()
+    func setStopped(_ stopped: Bool) {
+        isStoppedByHand = stopped
+        followRules()
+    }
+
+    func reloadScenes() {
+        for id in Set(sessions.assignments.values.filter { $0.asset.kind == .scene }.map(\.asset.id)) { report(sessions.refreshScene(assetID: id)) }
+    }
+
+    func setPlaybackRules(_ rules: PlaybackRules) {
+        guard self.rules != rules else { return }
+        self.rules = rules
+        if watchesApps { startLifecycleObservers(); startVisibilityTimer() }
+        listen()
+        followRules()
     }
 
     /// Called once a scene->video render finishes so the newly cached video
@@ -156,7 +195,7 @@ final class WallpaperPlayer {
     }
 
     func restoreVisibleWindowsAfterAppWindowChange() {
-        updateVisibilityState()
+        followRules()
         guard !sessions.sleeping else {
             return
         }
@@ -166,18 +205,17 @@ final class WallpaperPlayer {
     func stop() {
         SceneWallpaperContentFactory.invalidateBackgroundRefresh()
         sessions.stop(on: Set(sessions.assignments.keys).union(sessions.pendingDisplayIDs))
-        coveredSince = [:]
         systemSleeping = false
         screensSleeping = false
         sessions.setSleeping(false)
-        cancelPendingAutoSuspension()
+        listen()
+        guard !watchesApps else { return }
         stopVisibilityTimer()
         stopLifecycleObservers()
     }
 
     func stop(on displayIDs: Set<String>) {
         sessions.stop(on: displayIDs)
-        for id in displayIDs { coveredSince.removeValue(forKey: id) }
         if sessions.assignments.isEmpty && sessions.pendingDisplayIDs.isEmpty { stop() }
     }
 
@@ -189,7 +227,7 @@ final class WallpaperPlayer {
         stopVisibilityTimer()
         visibilityTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.updateVisibilityState()
+                self?.followRules()
             }
         }
         if let visibilityTimer {
@@ -202,46 +240,28 @@ final class WallpaperPlayer {
         visibilityTimer = nil
     }
 
-    private func updateVisibilityState() {
-        guard !sessions.sleeping else { return }
-        guard autoPauseWhenCovered else {
-            cancelPendingAutoSuspension()
-            setSuspended(false)
+    /// Only while there is something the rules could change.
+    private func listen() { if !isSimulated { DesktopObserver.listen(rules.listens && (watchesApps || !sessions.assignments.isEmpty)) } }
+
+    private func followRules() {
+        let isAsleep = systemSleeping || screensSleeping
+        // A sleeping Mac draws nothing, whatever the rule says.
+        sessions.setSleeping(systemSleeping || (isAsleep && rules.asleep != .run))
+        guard !isAsleep else {
+            if rules.asleep == .stop { sessions.setStopped(Set(sessions.displays.map(\.id))) }
             return
         }
-        let covered = visibilityMonitor.coveredDisplayIDs(sessions.displays)
-        let now = Date()
-        coveredSince = coveredSince.filter { covered.contains($0.key) }
-        for id in covered where coveredSince[id] == nil { coveredSince[id] = now }
-        sessions.setCovered(Set(coveredSince.compactMap { id, since in
-            now.timeIntervalSince(since) >= 1.5 ? id : nil
-        }))
-        if covered != sessions.coveredIDs { scheduleAutoSuspension() }
-    }
-
-    private func setSuspended(_ suspended: Bool) {
-        if !suspended { coveredSince = [:] }
-        sessions.setCovered(suspended ? Set(sessions.windows.keys) : [])
-    }
-
-    private func scheduleAutoSuspension() {
-        guard pendingAutoSuspension == nil else {
-            return
-        }
-        let workItem = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.pendingAutoSuspension = nil
-                self.updateVisibilityState()
-            }
-        }
-        pendingAutoSuspension = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
-    }
-
-    private func cancelPendingAutoSuspension() {
-        pendingAutoSuspension?.cancel()
-        pendingAutoSuspension = nil
+        let displays = sessions.displays.isEmpty ? connectedDisplays() : sessions.displays
+        // Made-up displays have none of the windows of the real ones.
+        let situation = look?(displays, rules)
+            ?? (isSimulated ? DesktopSituation() : DesktopObserver.look(displays, for: rules, hearsItself: sessions.playsWebSound))
+        let verdict = PlaybackVerdict(rules, situation)
+        sessions.setMutedByRule(verdict.isMuted)
+        sessions.setCovered(verdict.paused)
+        report(sessions.setStopped(isStoppedByHand ? Set(displays.map(\.id)) : verdict.stopped))
+        guard loadingRules != verdict.loads else { return }
+        loadingRules = verdict.loads
+        ruleLoadHandler?(verdict.loads)
     }
 
     private func startLifecycleObservers() {
@@ -253,8 +273,7 @@ final class WallpaperPlayer {
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     self?.systemSleeping = true
-                    self?.cancelPendingAutoSuspension()
-                    self?.sessions.setSleeping(true)
+                    self?.followRules()
                 }
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -266,8 +285,7 @@ final class WallpaperPlayer {
             center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     self?.screensSleeping = true
-                    self?.cancelPendingAutoSuspension()
-                    self?.sessions.setSleeping(true)
+                    self?.followRules()
                 }
             },
             center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -311,14 +329,13 @@ final class WallpaperPlayer {
 
     func reopenAfterWake() {
         report(sessions.reconcile(connectedDisplays()))
-        sessions.setSleeping(systemSleeping || screensSleeping)
-        updateVisibilityState()
+        followRules()
         reassertWallpaperWindowOrder()
     }
 
     private func reopenAfterScreenFrameChange() {
         report(sessions.reconcile(connectedDisplays()))
-        updateVisibilityState()
+        followRules()
         reassertWallpaperWindowOrder()
     }
 
@@ -327,23 +344,14 @@ final class WallpaperPlayer {
     }
 
     private func scheduleWallpaperWindowOrderReassertion() {
-        wakeWallpaperForAppTransition()
+        followRules()
         reassertWallpaperWindowOrder()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             Task { @MainActor in
-                self?.updateVisibilityState()
+                self?.followRules()
                 self?.reassertWallpaperWindowOrder()
             }
         }
-    }
-
-    private func wakeWallpaperForAppTransition() {
-        guard autoPauseWhenCovered else {
-            return
-        }
-        cancelPendingAutoSuspension()
-        setSuspended(false)
-        updateVisibilityState()
     }
 }
 
@@ -370,30 +378,72 @@ enum WallpaperScreenFrames {
     }
 }
 
-/// Borderless wallpapers need explicit focus support for native web controls.
+extension NSView {
+    /// The pointer in this view's coordinates, on the side where a mirrored wallpaper shows it. Nil without a window.
+    var pointerLocation: CGPoint? {
+        guard let window else { return nil }
+        var point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        if let window = window as? DesktopWallpaperWindow, window.isMirrored { point.x = window.mirrored(point.x) }
+        return convert(point, from: nil)
+    }
+}
+
 @MainActor
 final class DesktopWallpaperWindow: NSWindow {
-    private var interactionEnabled = false
-    private var coversDesktopItems = false
-    override var canBecomeKey: Bool { interactionEnabled }
+    override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// The wallpaper is drawn mirrored, so clicks have to land on the mirrored side too.
+    var isMirrored = false
+    /// Where the whole picture lies when this window shows a part of it.
+    var canvas: CGRect?
 
-    func setInteractionEnabled(_ enabled: Bool) {
-        interactionEnabled = enabled
-        ignoresMouseEvents = !enabled
-        acceptsMouseMovedEvents = enabled
-        updateLevel()
-        if !enabled, isKeyWindow { resignKey() }
+    func mirrored(_ x: CGFloat) -> CGFloat { canvas.map { $0.minX + $0.maxX - x } ?? frame.width - x }
+
+    /// Clicks on the desktop above the wallpaper are passed on to it.
+    var receivesDesktopClicks = false {
+        didSet { if receivesDesktopClicks { DesktopPointer.shared.add(self) } else { DesktopPointer.shared.remove(self) } }
+    }
+    private(set) var isPressedThroughDesktop = false
+    private weak var pressedView: NSView?
+
+    /// Goes straight to the view: the window itself stays out of the way of Finder's desktop.
+    func receiveDesktopEvent(_ type: NSEvent.EventType, at screenPoint: CGPoint, clicks: Int) {
+        guard receivesDesktopClicks, let contentView,
+              let original = NSEvent.mouseEvent(
+                with: type, location: convertPoint(fromScreen: screenPoint), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: max(1, clicks), pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        let event = isMirrored ? mirrored(original) : original
+        switch type {
+        case .leftMouseDown:
+            pressedView = contentView.hitTest(contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+            isPressedThroughDesktop = pressedView != nil
+            // A control waits for the button to be released in its own event loop, which never sees these copies.
+            if !(pressedView is NSControl) { pressedView?.mouseDown(with: event) }
+        case .leftMouseDragged:
+            if !(pressedView is NSControl) { pressedView?.mouseDragged(with: event) }
+        default:
+            if let control = pressedView as? NSControl {
+                if control.bounds.contains(control.convert(event.locationInWindow, from: nil)) { control.performClick(nil) }
+            } else { pressedView?.mouseUp(with: event) }
+            pressedView = nil; isPressedThroughDesktop = false
+        }
     }
 
-    func setCoversDesktopItems(_ covers: Bool) {
-        coversDesktopItems = covers
-        updateLevel()
+    override func sendEvent(_ event: NSEvent) {
+        super.sendEvent(isMirrored ? mirrored(event) : event)
     }
 
-    private func updateLevel() {
-        level = WallpaperWindowLevel.level(interactive: interactionEnabled, coversDesktopItems: coversDesktopItems)
+    private func mirrored(_ event: NSEvent) -> NSEvent {
+        guard [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged, .mouseMoved]
+            .contains(event.type) else { return event }
+        return NSEvent.mouseEvent(
+            with: event.type, location: NSPoint(x: mirrored(event.locationInWindow.x), y: event.locationInWindow.y),
+            modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+            eventNumber: event.eventNumber, clickCount: event.type == .mouseMoved ? 0 : event.clickCount, pressure: event.pressure
+        ) ?? event
     }
+
+    func setCoversDesktopItems(_ covers: Bool) { level = WallpaperWindowLevel.level(coversDesktopItems: covers) }
 }
 
 @MainActor
@@ -407,7 +457,9 @@ enum WallpaperInteraction {
 private final class WallpaperWindow: DisplayWallpaperWindow {
     private let window: DesktopWallpaperWindow
     private let content: NSView
+    private let container: WallpaperAdjustmentView
     private let isSceneVideo: Bool
+    private var stage: WallpaperTransitionStage?
 
     init(asset: WallpaperAsset,
         url: URL,
@@ -425,6 +477,7 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
             audioEnabled: false,
             audioVolume: audioVolume
         )
+        container = WallpaperAdjustmentView(content: content)
         isSceneVideo = asset.kind == .scene && content is VideoWallpaperView
         window = DesktopWallpaperWindow(
             contentRect: frame,
@@ -441,7 +494,8 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
         window.isExcludedFromWindowsMenu = true
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.contentView = content
+        window.contentView = container
+        window.receivesDesktopClicks = WallpaperInteraction.supports(content)
         (content as? PausableWallpaperContent)?.setPlaybackSuspended(true)
     }
 
@@ -455,9 +509,27 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
 
     func updateDisplay(_ display: WallpaperDisplay) {
         window.setFrame(display.frame, display: true)
-        content.frame = WallpaperContentLayout.contentFrame(for: display.frame)
+        if let canvas = display.canvas {
+            if window.contentView === container {
+                let part = NSView(frame: CGRect(origin: .zero, size: display.frame.size))
+                part.wantsLayer = true
+                part.clipsToBounds = true
+                window.contentView = part
+                part.addSubview(container)
+            }
+            container.frame = canvas.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            window.canvas = container.frame
+        } else {
+            container.frame = WallpaperContentLayout.contentFrame(for: display.frame)
+        }
+        content.frame = container.bounds
         content.needsLayout = true
         content.layoutSubtreeIfNeeded()
+    }
+
+    func picture() async -> CGImage? {
+        guard window.isVisible else { return nil }
+        return await DesktopPicture.film(windowNumber: window.windowNumber, size: window.frame.size, scale: window.backingScaleFactor)
     }
 
     func show() {
@@ -467,11 +539,23 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
         window.orderFrontRegardless()
     }
 
+    func show(over previous: any DisplayWallpaperWindow, with transition: WallpaperTransition, duration: TimeInterval, completion: @escaping @MainActor () -> Void) {
+        guard let previous = previous as? WallpaperWindow else { show(); completion(); return }
+        // A passage that is still running ends here, with its new wallpaper as the old one of this passage.
+        previous.stage?.finish()
+        stage = WallpaperTransitionStage(transition, from: previous.window, to: window, duration: duration) { [weak self] in
+            self?.stage = nil
+            completion()
+        }
+    }
+
     func reassertDesktopOrder() {
-        window.orderFrontRegardless()
+        if let stage { stage.bringToFront() } else { window.orderFrontRegardless() }
     }
 
     func close() {
+        stage?.finish()
+        window.receivesDesktopClicks = false
         (content as? WallpaperContentLifecycle)?.prepareForClose()
         window.contentView = nil
         window.close()
@@ -482,16 +566,19 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
     }
 
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) {
-        (content as? DisplayModeUpdatableContent)?.setDisplayMode(isSceneVideo ? .fill : displayMode)
+        (content as? DisplayModeUpdatableContent)?.setDisplayMode(isSceneVideo && displayMode != .free ? .fill : displayMode)
     }
 
-    func setInteractionEnabled(_ enabled: Bool) {
-        let interactive = enabled && WallpaperInteraction.supports(content)
-        window.setInteractionEnabled(interactive)
+    var followsProperties: Bool { content is LiveSceneWallpaperView }
+
+    func setAdjustments(_ adjustments: WallpaperAdjustments) {
+        window.isMirrored = adjustments.isFlipped
+        container.apply(adjustments)
     }
 
     func setCoversDesktopItems(_ covers: Bool) {
         window.setCoversDesktopItems(covers)
+        stage?.setLevel(window.level)
     }
 
     func setAudio(enabled: Bool, volume: Double) {
@@ -523,7 +610,8 @@ private final class WallpaperWindow: DisplayWallpaperWindow {
             return RestrictedWebWallpaperView(
                 url: url,
                 readAccessURL: URL(filePath: asset.projectDirectory),
-                frame: contentFrame
+                frame: contentFrame,
+                storage: SceneWallpaperContentFactory.displayUUID(of: frame)
             )
         case .image:
             guard let image = NSImage(contentsOf: url) else {
@@ -552,6 +640,9 @@ enum SceneWallpaperContentFactory {
     static var prefersLivePlayback = true
     static var lastDiagnostic: String?
     static var statusHandler: ((String) -> Void)?
+    /// Progress of a scene's recording, or nil once it has ended.
+    static var renderProgressHandler: ((_ assetID: String, _ progress: Double?) -> Void)?
+    static var renderFailureHandler: ((Error) -> Void)?
     /// Invoked with the asset id once a scene's video render finishes
     /// (successfully), after `WallpaperPlayer` has requested preparation of
     /// the freshly cached video. Playback readiness is reported separately. Lets callers also
@@ -560,17 +651,31 @@ enum SceneWallpaperContentFactory {
     /// factory needing to know about that dependency directly.
     static var sceneVideoRenderCompletionHandler: ((String) -> Void)?
     private enum PlaybackPlan {
+        case engine(assets: URL)
         case native(SceneRenderPlan?)
         case media(SceneMediaOverlayPlan)
         case video
     }
+
+    private static func properties(of asset: WallpaperAsset) -> [String: WallpaperPropertyValue] {
+        WallpaperPropertyOverrides.shared.properties(projectDirectory: URL(filePath: asset.projectDirectory))
+    }
+
+    /// The recording of the whole scene with its current properties.
+    private static func videoCacheID(of asset: WallpaperAsset) -> String { asset.id + properties(of: asset).cacheSuffix }
 
     /// Preparation and window creation must agree about live layers and cache identity.
     private static func playbackPlan(asset: WallpaperAsset, url: URL) -> PlaybackPlan {
         guard SceneEngineRendererConfiguration.isScenePackage(url, inside: asset.projectDirectory) else {
             return .native(nil)
         }
-        if prefersLivePlayback {
+        if prefersLivePlayback, usesBuiltInEngine, let assets = SceneEngineRendererConfiguration.assetsDirectoryURL(),
+           !engineFailures.contains(engineKey(asset, url)) {
+            return .engine(assets: assets)
+        }
+        // The renderer applies changed properties to every part of a scene; live playback covers only some.
+        let hasChangedProperties = !properties(of: asset).isEmpty
+        if prefersLivePlayback, !hasChangedProperties {
             let builder = SceneRenderPlanBuilder()
             if let layout = try? builder.buildLayout(url: url), layout.canPreferLivePlayback,
                let decoded = try? builder.build(url: url), decoded.canPreferLivePlayback {
@@ -579,6 +684,86 @@ enum SceneWallpaperContentFactory {
             if let media = try? SceneMediaOverlayPlan.build(url: url) { return .media(media) }
         }
         return .video
+    }
+
+    /// The built-in engine draws scenes itself; the separate renderer remains for scenes it cannot draw.
+    static var usesBuiltInEngine = true
+    /// Scenes, by file and settings, the built-in engine has given up on in this run of the app.
+    private static var engineFailures: Set<String> = []
+    /// An engine loaded while preparing a wallpaper, kept for the moment it is shown.
+    private static var preparedEngine: (key: String, runner: SceneEngineRunner)?
+
+    private static func engineKey(_ asset: WallpaperAsset, _ url: URL) -> String {
+        let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        return "\(asset.id)|\(changed)|\(RenderQuality.current.sceneKey)|\(properties(of: asset).cacheSuffix)"
+    }
+
+    static func playsWithBuiltInEngine(_ asset: WallpaperAsset) -> Bool {
+        guard prefersLivePlayback, usesBuiltInEngine, asset.kind == .scene, let entrypoint = asset.entrypoint else { return false }
+        let url = URL(filePath: entrypoint)
+        return SceneEngineRendererConfiguration.isScenePackage(url, inside: asset.projectDirectory)
+            && SceneEngineRendererConfiguration.assetsDirectoryURL() != nil && !engineFailures.contains(engineKey(asset, url))
+    }
+
+    /// Recordings that run or have failed in this run of the app.
+    private static var recordings: Set<String> = []
+
+    /// Makes the film that the lock screen and the system wallpaper need for a scene the built-in engine plays.
+    static func recordForSystemIfNeeded(_ asset: WallpaperAsset) {
+        guard playsWithBuiltInEngine(asset), let entrypoint = asset.entrypoint, let assets = SceneEngineRendererConfiguration.assetsDirectoryURL() else { return }
+        let url = URL(filePath: entrypoint), key = engineKey(asset, url), suffix = properties(of: asset).cacheSuffix
+        let output = SceneVideoCache.cachedVideoURL(assetId: SceneVideoCache.engineRecordingID(assetID: asset.id, propertySuffix: suffix))
+        guard !SceneVideoCache.isFresh(cacheURL: output, sourceURL: url),
+              SceneVideoCache.freshCachedVideoURL(assetId: asset.id + suffix, sourceURL: url) == nil,
+              recordings.insert(key).inserted else { return }
+        Task {
+            do {
+                try await SceneEngineRecorder.record(sceneURL: url, assetsDirectory: assets, projectDirectory: URL(filePath: asset.projectDirectory), to: output)
+                recordings.remove(key)
+                SceneVideoCache.removeOldEngineRecordings(assetID: asset.id, keeping: output)
+                sceneVideoRenderCompletionHandler?(asset.id)
+            } catch {
+                lastDiagnostic = "scene recording: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private static func loadEngine(asset: WallpaperAsset, url: URL, assets: URL, frame: CGRect) async throws -> SceneEngineRunner {
+        let key = engineKey(asset, url)
+        if let prepared = preparedEngine, prepared.key == key {
+            preparedEngine = nil
+            return prepared.runner
+        }
+        let scale = NSScreen.screens.first { $0.frame.size == frame.size }?.backingScaleFactor ?? 2
+        return try await SceneEngineRunner.load(
+            sceneURL: url, assetsDirectory: assets, projectDirectory: URL(filePath: asset.projectDirectory),
+            maximumSize: CGSize(width: max(1, frame.width * scale), height: max(1, frame.height * scale)))
+    }
+
+    /// The display a wallpaper is made for.
+    static func displayUUID(of frame: CGRect) -> UUID? {
+        NSScreen.screens.first { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }.flatMap(SystemWallpaperMode.displayID(for:)).flatMap(UUID.init(uuidString:))
+    }
+
+    private static func makeEngineView(asset: WallpaperAsset, url: URL, assets: URL, previewURL: URL?, frame: CGRect,
+                                       displayMode: WallpaperDisplayMode, audioEnabled: Bool, audioVolume: Double) -> NSView {
+        lastDiagnostic = "built-in scene engine"
+        let key = engineKey(asset, url)
+        return LiveSceneWallpaperView(frame: frame, previewURL: previewURL, displayMode: displayMode, audioEnabled: audioEnabled, audioVolume: audioVolume,
+                                      storage: SceneScriptStorage(project: URL(filePath: asset.projectDirectory), display: displayUUID(of: frame)),
+                                      settings: { SceneScriptSession.projectProperties(at: URL(filePath: asset.projectDirectory)) },
+                                      reload: { WallpaperPlayer.shared.reloadSceneSoon(asset) },
+                                      openShortcut: { name in SceneScriptSession.shortcut(name, at: URL(filePath: asset.projectDirectory)).map { _ = NSWorkspace.shared.open($0.url) } }) {
+            let runner = try await loadEngine(asset: asset, url: url, assets: assets, frame: frame)
+            if !runner.description.issues.isEmpty { lastDiagnostic = runner.description.issues.joined(separator: "\n") }
+            return runner
+        } failed: { error in
+            // The next attempt goes to the separate renderer.
+            engineFailures.insert(key)
+            lastDiagnostic = "built-in scene engine: \(error.localizedDescription)"
+            if (try? renderingTools()) == nil { renderFailureHandler?(error) }
+            WallpaperPlayer.shared.refreshIfNeeded(afterSceneVideoRenderFor: asset.id)
+        }
     }
 
     static var renderingTools: () throws -> (renderer: URL, assets: URL, ffmpeg: String) = {
@@ -603,6 +788,8 @@ enum SceneWallpaperContentFactory {
     private final class RenderJob {
         let assetID: String
         var refreshPlayback: Bool
+        /// The scene's settings changed while this was rendering.
+        var isOutdated = false
         var progress = 0.0
         var result: Result<URL, Error>?
         var waiters: [UUID: (continuation: CheckedContinuation<URL, Error>, progress: @MainActor (Double) -> Void)] = [:]
@@ -646,7 +833,23 @@ enum SceneWallpaperContentFactory {
         let cacheID: String
         let excludedIDs: [Int]
         let logicalSize: CGSize
-        switch playbackPlan(asset: asset, url: url) {
+        var chosen = playbackPlan(asset: asset, url: url)
+        if case .engine(let assets) = chosen {
+            do {
+                let runner = try await loadEngine(asset: asset, url: url, assets: assets, frame: frame)
+                try Task.checkCancellation()
+                preparedEngine = (engineKey(asset, url), runner)
+                // Nobody may come for it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if preparedEngine?.runner === runner { preparedEngine = nil } }
+                progress(1)
+                return
+            } catch let error where !(error is CancellationError) {
+                engineFailures.insert(engineKey(asset, url))
+                chosen = playbackPlan(asset: asset, url: url)
+            }
+        }
+        switch chosen {
+        case .engine: throw ScenePreparationError.incomplete
         case .native(let decoded):
             let plan = try decoded ?? SceneRenderPlanBuilder().build(url: url)
             guard plan.nativePlaybackIssues.isEmpty, plan.omittedLayerCount == 0 else {
@@ -659,7 +862,7 @@ enum SceneWallpaperContentFactory {
             excludedIDs = plan.excludedIDs
             logicalSize = plan.canvas
         case .video:
-            cacheID = asset.id
+            cacheID = videoCacheID(of: asset)
             excludedIDs = []
             let canvas = try SceneRenderPlanBuilder().canvasSize(url: url)
             logicalSize = CGSize(width: canvas.width, height: canvas.height)
@@ -681,7 +884,8 @@ enum SceneWallpaperContentFactory {
                 rendererURL: tools.renderer,
                 size: SceneVideoRecordSize.clampedRecordSize(forLogicalSize: logicalSize),
                 sceneURL: url,
-                excludedObjectIDs: excludedIDs
+                excludedObjectIDs: excludedIDs,
+                properties: properties(of: asset)
             )
             job = startRender(configuration: configuration, ffmpegPath: tools.ffmpeg,
                               assetID: asset.id, refreshPlayback: false)
@@ -731,9 +935,7 @@ enum SceneWallpaperContentFactory {
                     // Reserve completion for the committed, fresh cache, not its last frame.
                     job.progress = max(job.progress, min(0.95, max(0, value) * 0.95))
                     for waiter in job.waiters.values { waiter.progress(job.progress) }
-                    if job.refreshPlayback, WallpaperPlayer.shared.isPlaying(assetID: assetID) {
-                        statusHandler?("Rendering scene to video… \(Int((job.progress * 100).rounded()))%")
-                    }
+                    if job.refreshPlayback { renderProgressHandler?(assetID, job.progress) }
                 }
                 result = .success(output)
             } catch {
@@ -741,20 +943,25 @@ enum SceneWallpaperContentFactory {
             }
             job.result = result
             renderJobs.removeValue(forKey: key)
+            renderProgressHandler?(assetID, nil)
             let waiters = job.waiters.values
             job.waiters.removeAll()
             for waiter in waiters { waiter.continuation.resume(with: result) }
+            if case .success = result {
+                // The previous recording may still be on screen until the new one takes over.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) { SceneVideoCache.removeOldPropertyVideos(assetID: assetID) }
+            }
             guard job.refreshPlayback else { return }
             switch result {
             case .success:
-                if WallpaperPlayer.shared.isPlaying(assetID: assetID) { statusHandler?("Scene video render complete.") }
                 WallpaperPlayer.shared.refreshIfNeeded(afterSceneVideoRenderFor: assetID)
                 sceneVideoRenderCompletionHandler?(assetID)
             case .failure(let error):
                 lastDiagnostic = "scene video render failed: \(error.localizedDescription)"
                 if WallpaperPlayer.shared.isPlaying(assetID: assetID) {
-                    statusHandler?("Scene video render failed: \(error.localizedDescription)")
+                    renderFailureHandler?(error)
                 }
+                if job.isOutdated { WallpaperPlayer.shared.refreshIfNeeded(afterSceneVideoRenderFor: assetID) }
             }
         }
         return job
@@ -771,6 +978,10 @@ enum SceneWallpaperContentFactory {
     ) throws -> NSView {
         lastDiagnostic = nil
         let plan = playbackPlan(asset: asset, url: url)
+        if case .engine(let assets) = plan {
+            return makeEngineView(asset: asset, url: url, assets: assets, previewURL: previewURL, frame: frame,
+                                  displayMode: displayMode, audioEnabled: audioEnabled, audioVolume: audioVolume)
+        }
         if case .native(let decoded) = plan {
             if decoded != nil { lastDiagnostic = "live SceneScript playback" }
             return try SceneWallpaperView(url: url, previewURL: previewURL, frame: frame,
@@ -802,7 +1013,7 @@ enum SceneWallpaperContentFactory {
             }
         }
         let layout = try? SceneRenderPlanBuilder().buildLayout(url: url)
-        if let cachedVideoURL = SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: url) {
+        if let cachedVideoURL = SceneVideoCache.freshCachedVideoURL(assetId: videoCacheID(of: asset), sourceURL: url) {
             // Scene videos are a rendered wallpaper loop, not a user-picked
             // video file: they should always cover the whole desktop
             // regardless of the app's general fit/fill/stretch preference,
@@ -817,7 +1028,9 @@ enum SceneWallpaperContentFactory {
                 audioVolume: audioVolume
             )
         }
+        // While new property values render, keep playing the scene as it was.
         let previousVideo = SceneVideoCache.previousCompatibleCachedVideoURL(assetId: asset.id, sourceURL: url)
+            ?? SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: url)
         func interimContent() throws -> NSView {
             if let previousVideo {
                 return VideoWallpaperView(url: previousVideo, fallbackImageURL: previewURL, frame: frame,
@@ -848,7 +1061,7 @@ enum SceneWallpaperContentFactory {
             recordingCanvas: recordingCanvas.map { CGSize(width: $0.width, height: $0.height) }
         )
         lastDiagnostic = "scene video rendering in progress"
-        statusHandler?("Rendering scene to video… 0%")
+        renderProgressHandler?(asset.id, 0)
         return try interimContent()
     }
 
@@ -877,18 +1090,27 @@ enum SceneWallpaperContentFactory {
         excludedObjectIDs: [Int] = [],
         recordingCanvas: CGSize? = nil
     ) {
+        let cacheID = cacheAssetID ?? videoCacheID(of: asset)
+        // One render per scene at a time: when it ends, playback refreshes and asks for the newest settings.
+        let key = SceneVideoCache.cachedVideoURL(assetId: cacheID).standardizedFileURL
+        if renderJobs[key] == nil, let running = renderJobs.values.first(where: { $0.assetID == asset.id }) {
+            running.refreshPlayback = true
+            running.isOutdated = true
+            return
+        }
         // Shared cache identity must not depend on which display started first.
         let recordSize = SceneVideoRecordSize.clampedRecordSize(
             forLogicalSize: recordingCanvas ?? CGSize(width: 1920, height: 1080)
         )
         let configuration = SceneVideoRenderConfiguration(
-            assetId: cacheAssetID ?? asset.id,
+            assetId: cacheID,
             projectDirectory: URL(filePath: asset.projectDirectory).standardizedFileURL,
             assetsDirectory: assetsDirectory,
             rendererURL: rendererURL,
             size: recordSize,
             sceneURL: sceneURL,
-            excludedObjectIDs: excludedObjectIDs
+            excludedObjectIDs: excludedObjectIDs,
+            properties: properties(of: asset)
         )
         _ = startRender(configuration: configuration, ffmpegPath: ffmpegPath,
                         assetID: asset.id, refreshPlayback: true)
@@ -950,7 +1172,7 @@ enum SceneEngineRendererConfiguration {
     }
 
     static func isScenePackage(_ url: URL, inside projectDirectory: String) -> Bool {
-        guard url.pathExtension.lowercased() == "pkg" else {
+        guard ["pkg", "json"].contains(url.pathExtension.lowercased()) else {
             return false
         }
         let project = URL(filePath: projectDirectory).standardizedFileURL.resolvingSymlinksInPath()
@@ -1012,7 +1234,8 @@ enum SceneEngineRendererConfiguration {
 }
 
 @MainActor
-private final class ImageWallpaperView: NSView, DisplayModeUpdatableContent {
+final class ImageWallpaperView: NSView, DisplayModeUpdatableContent, AdjustableWallpaperContent {
+    private var placement = WallpaperPlacement()
     private let image: NSImage
     private var displayMode: WallpaperDisplayMode
 
@@ -1046,6 +1269,20 @@ private final class ImageWallpaperView: NSView, DisplayModeUpdatableContent {
         layer.minificationFilter = .linear
         layer.magnificationFilter = .linear
         layer.contents = image
+        layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        guard !placement.isNeutral(for: displayMode), image.size.width > 0, image.size.height > 0 else { return }
+        let pixels = image.representations.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }.max { $0.width < $1.width }.flatMap { $0.width > 0 ? $0 : nil } ?? image.size
+        let frame = WallpaperContentLayout.scaledContentFrame(for: pixels, in: bounds, displayMode: displayMode, placement: placement, pixelScale: layer.contentsScale)
+        layer.contentsGravity = .resize
+        layer.contentsRect = CGRect(
+            x: (bounds.minX - frame.minX) / frame.width, y: (bounds.minY - frame.minY) / frame.height,
+            width: bounds.width / frame.width, height: bounds.height / frame.height
+        )
+    }
+
+    func applyAdjustments(_ adjustments: WallpaperAdjustments) {
+        placement = adjustments.placement
+        configureLayer()
     }
 
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) {

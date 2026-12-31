@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import WorkshopWallpaperBridgeApp
@@ -106,6 +107,73 @@ final class SystemWallpaperModeTests: XCTestCase {
         let restored = try SystemWallpaperStore.decode(Data(contentsOf: storeURL))
         XCTAssertFalse(SystemWallpaperStore.usesProvider(restored))
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "backup/Index.plist").path))
+    }
+
+    func testStillsTakeEveryDesktopOfTheirDisplayAndGiveThemBack() throws {
+        let storeURL = root.appending(path: "Index.plist"), space = "A"
+        let old: [String: Any] = ["Linked": ["Content": ["Choices": [["Provider": "default"]]]], "Type": "linked"]
+        var original = sharedImageStore()
+        original["Spaces"] = [space: ["Default": old, "Displays": [display: old]]]
+        try SystemWallpaperStore.encode(original).write(to: storeURL)
+        var restarts = 0
+        let mode = SystemWallpaperMode(
+            library: SystemWallpaperExtensionLibrary(documentsURL: root.appending(path: "Documents")), storeURL: storeURL,
+            backupURL: root.appending(path: "backup/Index.plist"), restartAgent: { restarts += 1 }, displayNumbers: { [self.display: 7] }
+        )
+        let folder = root.appending(path: "WorkshopWallpaperBridge/DesktopPictures")
+        try mode.show([display: folder.appending(path: "one.jpg")])
+        try mode.show([display: folder.appending(path: "one.jpg")])
+        XCTAssertEqual(restarts, 1, "The same picture again changes nothing")
+        try mode.show([display: folder.appending(path: "two.jpg")])
+        XCTAssertEqual(mode.shownPictures(), [display: "two.jpg"])
+        func desktop() throws -> [String: Any] {
+            let store = try SystemWallpaperStore.decode(Data(contentsOf: storeURL))
+            let node = (store["Spaces"] as? [String: Any])?[space] as? [String: Any]
+            return try XCTUnwrap((node?["Displays"] as? [String: Any])?[display] as? [String: Any])
+        }
+        XCTAssertEqual(SystemWallpaperStore.choiceID(in: try desktop()), "two.jpg")
+        XCTAssertNotNil(try desktop()["Idle"], "the screen saver stays")
+        try mode.restore()
+        XCTAssertEqual(mode.shownPictures(), [:])
+        XCTAssertEqual(try desktop() as NSDictionary, old as NSDictionary)
+    }
+
+    func testOnlyABrightMenuBarIsShaded() throws {
+        func picture(_ level: CGFloat) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 160, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.setFillColor(CGColor(srgbRed: level, green: level, blue: level, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 160, height: 100))
+            return try XCTUnwrap(context.makeImage())
+        }
+        func level(_ image: CGImage, _ row: Int) throws -> Int { Int(try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: 80, y: row)).redComponent * 255) }
+        let bright = try XCTUnwrap(DesktopPicture.shaded(picture(1), menuBar: 0.05))
+        XCTAssertEqual(try level(bright, 2), 130, accuracy: 3)
+        XCTAssertEqual(try level(bright, 40), 255, "The rest stays as it is")
+        XCTAssertEqual(try level(XCTUnwrap(DesktopPicture.shaded(picture(0.3), menuBar: 0.05)), 2), 76, accuracy: 2)
+    }
+
+    func testStageManagersEdgeHasNoColorOfTheWallpaper() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1728, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0.4, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 1728, height: 20))
+        let orange = try XCTUnwrap(context.makeImage())
+        func color(_ strip: DesktopPicture.Strip?, _ x: Int) throws -> [Int] {
+            let image = try XCTUnwrap(DesktopPicture.shaded(orange, strip: strip, width: 1728))
+            let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: x, y: 10))
+            return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        XCTAssertEqual(try color(.left, 100), [38, 38, 38])
+        XCTAssertEqual(try color(.left, 800), [255, 102, 0])
+        XCTAssertEqual(try color(.right, 1700), [38, 38, 38])
+        XCTAssertEqual(try color(.right, 100), [255, 102, 0])
+        XCTAssertEqual(try color(nil, 100), [255, 102, 0])
+
+        XCTAssertNil(DesktopPicture.strip(stageManager: [:], dock: nil))
+        XCTAssertEqual(DesktopPicture.strip(stageManager: ["GloballyEnabled": true, "AutoHide": false], dock: ["orientation": "right"]), .left)
+        XCTAssertEqual(DesktopPicture.strip(stageManager: ["GloballyEnabled": true], dock: ["orientation": "left"]), .right)
+        XCTAssertNil(DesktopPicture.strip(stageManager: ["GloballyEnabled": true, "AutoHide": true], dock: nil))
     }
 
     func testRestoreLeavesAStoreTheUserChangedAlone() throws {

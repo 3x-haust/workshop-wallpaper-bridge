@@ -6,6 +6,7 @@ import WorkshopWallpaperCore
 final class SceneWallpaperView: NSView,
     PausableWallpaperContent,
     DisplayModeUpdatableContent,
+    AdjustableWallpaperContent,
     WallpaperContentLifecycle {
     private let projectURL: URL
     private var scriptSession: SceneScriptSession?
@@ -19,6 +20,7 @@ final class SceneWallpaperView: NSView,
     private(set) var isShowingDecodedScene = false
     private var plan: SceneRenderPlan
     private var displayMode: WallpaperDisplayMode
+    private var placement = WallpaperPlacement()
     private let previewLayer = CALayer()
     private let sceneLayer = CALayer()
     private var contentLayers: [CALayer] = []
@@ -353,6 +355,19 @@ final class SceneWallpaperView: NSView,
 
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) {
         self.displayMode = displayMode
+        layoutScene()
+    }
+
+    func applyAdjustments(_ adjustments: WallpaperAdjustments) {
+        let rate = adjustments.speed / 100
+        if sceneTickSource.rate != rate {
+            sceneTickSource.rate = rate
+            if !isSuspended {
+                setLayerTreePaused(true)
+                setLayerTreePaused(false)
+            }
+        }
+        placement = adjustments.placement
         layoutScene()
     }
 
@@ -1154,7 +1169,7 @@ final class SceneWallpaperView: NSView,
     override func mouseUp(with event: NSEvent) { recordCursorEvent(event, down: false) }
 
     private func recordCursorEvent(_ event: NSEvent, down: Bool) {
-        guard !isClosed, !isSuspended, window?.ignoresMouseEvents == false else { return }
+        guard !isClosed, !isSuspended, receivesClicks else { return }
         cursorPressed = down
         let local = convert(event.locationInWindow, from: nil)
         let world = sceneLayer.convert(local, from: layer)
@@ -1166,19 +1181,18 @@ final class SceneWallpaperView: NSView,
 
     private func advanceScripts(_ tick: SceneTick) {
         guard let scriptSession, !isSuspended, !isClosed else { return }
-        let screenPoint = NSEvent.mouseLocation
-        let local = window.map { convert($0.convertPoint(fromScreen: screenPoint), from: nil) } ?? .zero
+        let local = pointerLocation ?? .zero
         let world = sceneLayer.convert(local, from: layer)
         let scale = window?.backingScaleFactor ?? 1
         let audio = SystemAudioAnalysis.shared.currentSpectrum
-        if window?.ignoresMouseEvents != false { cursorPressed = false; cursorEvents = [] }
+        if !receivesClicks { cursorPressed = false; cursorEvents = [] }
         let accepted = scriptSession.advance(frame: [
             "time": tick.elapsedTime, "frameTime": tick.frameTime, "now": Date().timeIntervalSince1970 * 1000,
             "screen": [Double(bounds.width * scale), Double(bounds.height * scale)],
             "cursor": [Double(world.x), Double(world.y), 0],
             "cursorScreen": [Double(local.x * scale), Double((bounds.height - local.y) * scale)],
             "cursorInside": window != nil && bounds.contains(local) && sceneLayer.bounds.contains(world),
-            "leftDown": cursorPressed && window?.ignoresMouseEvents == false, "cursorEvents": cursorEvents,
+            "leftDown": cursorPressed && receivesClicks, "cursorEvents": cursorEvents,
             "audioLeft": audio.left, "audioRight": audio.right,
             "media": MusicMetadataSource.shared.snapshot.frame()
         ])
@@ -1884,7 +1898,9 @@ final class SceneWallpaperView: NSView,
         let sceneFrame = WallpaperContentLayout.scaledContentFrame(
             for: CGSize(width: plan.canvasSize.width, height: plan.canvasSize.height),
             in: bounds,
-            displayMode: displayMode
+            displayMode: displayMode,
+            placement: placement,
+            pixelScale: window?.backingScaleFactor ?? 1
         )
         sceneLayer.position = CGPoint(x: sceneFrame.midX, y: sceneFrame.midY)
         sceneLayer.bounds = CGRect(
@@ -1911,12 +1927,14 @@ final class SceneWallpaperView: NSView,
             sceneLayer.timeOffset = pausedTime
             return
         }
+        let rate = sceneTickSource.rate
+        guard rate > 0 else { return }
         let pausedTime = sceneLayer.timeOffset
-        sceneLayer.speed = 1
+        sceneLayer.speed = Float(rate)
         sceneLayer.timeOffset = 0
         sceneLayer.beginTime = 0
         let timeSincePause = sceneLayer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
-        sceneLayer.beginTime = timeSincePause
+        sceneLayer.beginTime = timeSincePause / rate
     }
 
     private static func cgImage(from texture: SceneTexture) -> CGImage? {

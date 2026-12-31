@@ -16,6 +16,31 @@ final class SceneMediaIntegrationTests: XCTestCase {
         XCTAssertNotNil(snapshot.artwork)
         print("MUSIC READ: playing, title present, artwork bytes \(snapshot.artwork?.count ?? 0)")
     }
+    func testWhatAnyAppPlaysIsShown() throws {
+        let image = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.representation(using: .png, properties: [:]))
+        func hear(_ said: [String: Any], after last: NowPlayingReader.Report = .init()) throws -> NowPlayingReader.Report? { NowPlayingReader.report(try JSONSerialization.data(withJSONObject: said), after: last) }
+        var song: [String: Any] = ["state": 1, "title": "A video", "artist": "A channel", "duration": 40.5, "position": 4.25, "key": "one", "artwork": image.base64EncodedString()]
+        let first = try XCTUnwrap(hear(song))
+        XCTAssertEqual([first.snapshot.title, first.snapshot.artist], ["A video", "A channel"]); XCTAssertEqual(first.snapshot.state, 1)
+        XCTAssertEqual(first.snapshot.position, 4.25); XCTAssertEqual(first.snapshot.artwork, image)
+        // The picture is told once, and does not stay for the next song.
+        song["artwork"] = nil; song["state"] = 2
+        let paused = try XCTUnwrap(hear(song, after: first)); XCTAssertEqual(paused.snapshot.artwork, image); XCTAssertEqual(paused.snapshot.state, 2)
+        song["key"] = "two"; XCTAssertNil(try XCTUnwrap(hear(song, after: paused)).snapshot.artwork)
+        let broken: [String: Any] = ["state": 7, "title": "x", "artwork": "bm8="]
+        XCTAssertEqual(try XCTUnwrap(hear(broken)).snapshot.state, 0); XCTAssertEqual(try XCTUnwrap(hear(broken)).snapshot.title, "")
+        XCTAssertNil(try hear(["unavailable": true]))
+    }
+
+    func testReaderAnswersOnThisMac() async throws {
+        guard ProcessInfo.processInfo.environment["WWB_LOCAL_MUSIC_READ"] == "1" else { throw XCTSkip("Opt-in check of what is playing") }
+        let reader = NowPlayingReader(); var reports: [NowPlayingReader.Report] = [], isUnavailable = false
+        reader.onReport = { reports.append($0) }; reader.onUnavailable = { isUnavailable = true }
+        reader.start(); try await Task.sleep(for: .seconds(5)); reader.stop()
+        XCTAssertFalse(isUnavailable); XCTAssertGreaterThan(reports.count, 2)
+        print("NOW PLAYING: \(reports.count) reports, state \(reports.last?.snapshot.state ?? -1), title present \(reports.last?.snapshot.title.isEmpty == false), picture bytes \(reports.last?.snapshot.artwork?.count ?? 0)")
+    }
+
     func testSnapshotAdvancesPlayingTimelineButFreezesPausedAndStaleSamples() {
         let date = Date(timeIntervalSince1970: 100)
         var snapshot = WallpaperMediaSnapshot(enabled: true, state: 1, position: 10, duration: 60, receivedAt: date)
@@ -155,7 +180,7 @@ final class SceneMediaIntegrationTests: XCTestCase {
         plan.configuration["userProperties"] = properties
         let view = MediaSceneWallpaperView(videoURL: URL(filePath: video), previewURL: nil, plan: plan,
                                           frame: CGRect(x: 0, y: 0, width: 1440, height: 600))
-        XCTAssertTrue(WallpaperInteraction.supports(view), "Media scenes must receive mouse clicks in interaction mode")
+        XCTAssertTrue(WallpaperInteraction.supports(view), "Media scenes must receive mouse clicks")
         var media = WallpaperMediaSnapshot(enabled: true, state: 1, title: "Summer in the City", artist: "Compatibility test", albumTitle: "Local playback", position: 65, duration: 240)
         let artwork = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
             NSColor.systemOrange.setFill(); rect.fill(); return true

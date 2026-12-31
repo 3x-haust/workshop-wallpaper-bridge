@@ -4,7 +4,11 @@ import WorkshopWallpaperCore
 @testable import WorkshopWallpaperBridgeApp
 
 final class LibraryRowStatusResolverTests: XCTestCase {
-    func testSceneWithoutCachedVideoNeedsFirstRender() throws {
+    /// These rows are about scenes that need the separate renderer.
+    @MainActor override func setUp() async throws { SceneWallpaperContentFactory.usesBuiltInEngine = false }
+    @MainActor override func tearDown() async throws { SceneWallpaperContentFactory.usesBuiltInEngine = true }
+
+    @MainActor func testSceneWithoutCachedVideoNeedsFirstRender() throws {
         // Given
         let root = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -25,7 +29,7 @@ final class LibraryRowStatusResolverTests: XCTestCase {
         XCTAssertFalse(status.isPositive)
     }
 
-    func testSceneWithFreshCachedVideoIsPlayable() throws {
+    @MainActor func testSceneWithFreshCachedVideoIsPlayable() throws {
         // Given
         let root = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -51,7 +55,7 @@ final class LibraryRowStatusResolverTests: XCTestCase {
         XCTAssertTrue(status.isPositive)
     }
 
-    func testNonSceneAssetIsUnaffected() throws {
+    @MainActor func testNonSceneAssetIsUnaffected() throws {
         // Given
         let root = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -78,7 +82,7 @@ final class LibraryRowStatusResolverTests: XCTestCase {
         XCTAssertTrue(status.isPositive)
     }
 
-    func testNonPlayableAssetKeepsExistingSupportStatusLabel() throws {
+    @MainActor func testNonPlayableAssetKeepsExistingSupportStatusLabel() throws {
         // Given
         let root = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

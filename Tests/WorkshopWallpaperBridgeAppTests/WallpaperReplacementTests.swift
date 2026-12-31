@@ -10,19 +10,19 @@ final class WallpaperReplacementTests: XCTestCase {
             let harness = Harness()
             let player = harness.player()
             defer { player.stop() }
-            try player.play(asset: asset("current"), autoPauseWhenCovered: false,
+            try player.play(asset: asset("current"),
                             displayMode: .fill, audioEnabled: true, audioVolume: 0.75)
             let original = harness.windows
             let rejected = asset("rejected", supportStatus: missingEntrypoint ? .playable : .unsupported,
                                  missingEntrypoint: missingEntrypoint)
 
-            XCTAssertThrowsError(try player.play(asset: rejected, autoPauseWhenCovered: false,
+            XCTAssertThrowsError(try player.play(asset: rejected,
                                                  displayMode: .fit, audioEnabled: false, audioVolume: 0.1))
 
             XCTAssertEqual(original.map(\.closeCount), [0, 0])
             XCTAssertEqual(harness.requests.count, 2, "Validation must precede window creation")
-            player.setInteractionEnabled(true)
-            XCTAssertTrue(original.allSatisfy { $0.interactionEnabled })
+            player.setCoversDesktopItems(true)
+            XCTAssertTrue(original.allSatisfy { $0.coversDesktopItems })
             player.refreshIfNeeded(afterSceneVideoRenderFor: "current")
             XCTAssertEqual(harness.requests.count, 4, "The current asset must survive a rejected replacement")
             XCTAssertEqual(harness.requests.last?.assetID, "current")
@@ -38,11 +38,11 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         let original = harness.windows
         harness.failAtRequest = 3
 
-        XCTAssertThrowsError(try player.play(asset: asset("replacement"), autoPauseWhenCovered: false)) {
+        XCTAssertThrowsError(try player.play(asset: asset("replacement"))) {
             XCTAssertEqual($0 as? PreparationError, .failed)
         }
 
@@ -55,11 +55,11 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         let original = harness.windows
         harness.failAtRequest = 4
 
-        XCTAssertThrowsError(try player.play(asset: asset("replacement"), autoPauseWhenCovered: false))
+        XCTAssertThrowsError(try player.play(asset: asset("replacement")))
 
         XCTAssertEqual(original.map(\.closeCount), [0, 0])
         let partial = try XCTUnwrap(harness.windows.last)
@@ -74,16 +74,16 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
-        player.setInteractionEnabled(true)
+        try player.play(asset: asset("current"))
+        player.setCoversDesktopItems(true)
         harness.events.removeAll()
 
-        try player.play(asset: asset("replacement"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("replacement"),
                         displayMode: .fill, audioEnabled: true, audioVolume: 0.6)
 
         XCTAssertEqual(harness.events, ["prepare-3", "prepare-4", "close-1", "close-2", "show-3", "show-4"])
         XCTAssertEqual(harness.windows.map(\.closeCount), [1, 1, 0, 0])
-        XCTAssertTrue(harness.windows.suffix(2).allSatisfy { $0.interactionEnabled })
+        XCTAssertTrue(harness.windows.suffix(2).allSatisfy { $0.coversDesktopItems })
         XCTAssertEqual(harness.requests.suffix(2).map(\.audioEnabled), [false, false])
         XCTAssertEqual(harness.requests.suffix(2).map(\.audioVolume), [0.6, 0.6])
         XCTAssertEqual(harness.windows.suffix(2).map(\.audioEnabled), [true, true])
@@ -96,7 +96,7 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.failAtRequest = 4
 
         player.refreshIfNeeded(afterSceneVideoRenderFor: "current")
@@ -113,7 +113,7 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.failAtRequest = 3
 
         player.reopenAfterWake()
@@ -128,12 +128,12 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.automaticallyReady = false
         var events: [WallpaperPlaybackEvent] = []
         player.setPlaybackStatusHandler { events.append($0) }
 
-        try player.play(asset: asset("replacement"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("replacement"))
         XCTAssertEqual(harness.windows.map(\.closeCount), [0, 0, 0, 0])
         XCTAssertEqual(harness.windows.map(\.showCount), [1, 1, 0, 0])
         XCTAssertEqual(events, [])
@@ -153,12 +153,12 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("current"),
                         displayMode: .fill, audioEnabled: true, audioVolume: 0.75)
         harness.automaticallyReady = false
         var events: [WallpaperPlaybackEvent] = []
         player.setPlaybackStatusHandler { events.append($0) }
-        try player.play(asset: asset("replacement"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("replacement"),
                         displayMode: .fit, audioEnabled: false, audioVolume: 0.1)
         harness.windows[2].complete(.success(()))
 
@@ -184,8 +184,8 @@ final class WallpaperReplacementTests: XCTestCase {
         harness.automaticallyReady = false
         var events: [WallpaperPlaybackEvent] = []
         player.setPlaybackStatusHandler { events.append($0) }
-        try player.play(asset: asset("same"), autoPauseWhenCovered: false)
-        try player.play(asset: asset("same"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("same"))
+        try player.play(asset: asset("same"))
 
         harness.windows[0].complete(.success(()))
         harness.windows[1].complete(.failure(PreparationError.failed))
@@ -203,7 +203,7 @@ final class WallpaperReplacementTests: XCTestCase {
         harness.automaticallyReady = false
         var events: [WallpaperPlaybackEvent] = []
         player.setPlaybackStatusHandler { events.append($0) }
-        try player.play(asset: asset("pending"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("pending"))
 
         player.stop()
         harness.windows[0].complete(.success(()))
@@ -218,12 +218,12 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("current"),
                         displayMode: .fill, audioEnabled: true, audioVolume: 0.75)
         harness.automaticallyReady = false
         var events: [WallpaperPlaybackEvent] = []
         player.setPlaybackStatusHandler { events.append($0) }
-        try player.play(asset: asset("pending"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("pending"))
         harness.windows[2].complete(.success(()))
 
         let playing: any WallpaperPlaying = player
@@ -253,9 +253,9 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.automaticallyReady = false
-        try player.play(asset: asset("pending"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("pending"))
 
         XCTAssertThrowsError(try player.play(asset: asset("unsupported", supportStatus: .unsupported)))
         harness.windows[2].complete(.success(()))
@@ -269,9 +269,9 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.automaticallyReady = false
-        try player.play(asset: asset("pending"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("pending"))
 
         player.refreshIfNeeded(afterSceneVideoRenderFor: "current")
 
@@ -283,12 +283,12 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("current"),
                         audioEnabled: true, audioVolume: 0.75)
         let original = harness.windows
         harness.automaticallyReady = false
 
-        try player.play(asset: asset("replacement"), autoPauseWhenCovered: false,
+        try player.play(asset: asset("replacement"),
                         audioEnabled: true, audioVolume: 0.2)
         let candidates = Array(harness.windows.suffix(2))
 
@@ -318,30 +318,30 @@ final class WallpaperReplacementTests: XCTestCase {
         let player = harness.player()
         defer { player.stop() }
         harness.automaticallyReady = false
-        try player.play(asset: asset("pending"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("pending"))
 
         player.setAudioSettings(enabled: true, volume: 0.9)
         player.setDisplayMode(.stretch)
-        player.setInteractionEnabled(true)
+        player.setCoversDesktopItems(true)
         harness.windows.forEach { $0.complete(.success(())) }
 
         XCTAssertEqual(harness.windows.map(\.audioVolume), [0.9, 0.9])
         XCTAssertEqual(harness.windows.map(\.audioEnabled), [true, true])
         XCTAssertEqual(harness.windows.map(\.displayMode), [.stretch, .stretch])
-        XCTAssertTrue(harness.windows.allSatisfy { $0.interactionEnabled })
+        XCTAssertTrue(harness.windows.allSatisfy { $0.coversDesktopItems })
     }
 
     func testCoveringDesktopItemsAppliesToShownAndLaterWindowsUntilTurnedOff() throws {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("first"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("first"))
 
         player.setCoversDesktopItems(true)
         XCTAssertTrue(harness.windows.allSatisfy { $0.coversDesktopItems })
         XCTAssertEqual(player.drawnDisplayIDs, ["screen-0", "screen-1"])
 
-        try player.play(asset: asset("second"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("second"))
         XCTAssertEqual(harness.windows.suffix(2).map(\.coversDesktopItems), [true, true])
 
         player.setCoversDesktopItems(false)
@@ -354,11 +354,11 @@ final class WallpaperReplacementTests: XCTestCase {
         defer { player.stop() }
         harness.automaticallyReady = false
         var completions: [String: Set<String>] = [:]
-        try player.play(asset: asset("left"), on: ["screen-0"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("left"), on: ["screen-0"],
                         displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
             completions["left"] = try? $0.get()
         }
-        try player.play(asset: asset("right"), on: ["screen-1"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("right"), on: ["screen-1"],
                         displayMode: .fill, audioEnabled: nil, audioVolume: nil) {
             completions["right"] = try? $0.get()
         }
@@ -380,7 +380,7 @@ final class WallpaperReplacementTests: XCTestCase {
         harness.automaticallyReady = false
         var completed: [Set<String>] = []
         for id in ["screen-0", "screen-1"] {
-            try player.play(asset: asset(id), on: [id], autoPauseWhenCovered: false,
+            try player.play(asset: asset(id), on: [id],
                             displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
                 if let ids = try? $0.get() { completed.append(ids) }
             }
@@ -403,11 +403,11 @@ final class WallpaperReplacementTests: XCTestCase {
         defer { player.stop() }
         harness.automaticallyReady = false
         var completed: [String: Set<String>] = [:]
-        try player.play(asset: asset("both"), on: ["screen-0", "screen-1"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("both"), on: ["screen-0", "screen-1"],
                         displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
             completed["both"] = try? $0.get()
         }
-        try player.play(asset: asset("right"), on: ["screen-1"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("right"), on: ["screen-1"],
                         displayMode: .fill, audioEnabled: nil, audioVolume: nil) {
             completed["right"] = try? $0.get()
         }
@@ -425,10 +425,10 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.automaticallyReady = false
         var completed: [Set<String>] = []
-        try player.play(asset: asset("replacement"), on: ["screen-0", "screen-1"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("replacement"), on: ["screen-0", "screen-1"],
                         displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
             if let ids = try? $0.get() { completed.append(ids) }
         }
@@ -446,15 +446,15 @@ final class WallpaperReplacementTests: XCTestCase {
         let harness = Harness()
         let player = harness.player()
         defer { player.stop() }
-        try player.play(asset: asset("current"), autoPauseWhenCovered: false)
+        try player.play(asset: asset("current"))
         harness.automaticallyReady = false
         var leftCompleted: Set<String>?
         var rightFailure: String?
-        try player.play(asset: asset("left"), on: ["screen-0"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("left"), on: ["screen-0"],
                         displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
             leftCompleted = try? $0.get()
         }
-        try player.play(asset: asset("right"), on: ["screen-1"], autoPauseWhenCovered: false,
+        try player.play(asset: asset("right"), on: ["screen-1"],
                         displayMode: .fit, audioEnabled: nil, audioVolume: nil) {
             if case .failure(let error) = $0 { rightFailure = error.localizedDescription }
         }
@@ -519,7 +519,6 @@ private final class FakeWindow: WallpaperWindowControlling {
     let record: (String) -> Void
     var closeCount = 0
     var showCount = 0
-    var interactionEnabled = false
     var coversDesktopItems = false
     var displayMode: WallpaperDisplayMode?
     var audioVolume: Double?
@@ -543,7 +542,6 @@ private final class FakeWindow: WallpaperWindowControlling {
     func reassertDesktopOrder() {}
     func setSuspended(_ suspended: Bool) {}
     func setDisplayMode(_ displayMode: WallpaperDisplayMode) { self.displayMode = displayMode }
-    func setInteractionEnabled(_ enabled: Bool) { interactionEnabled = enabled }
     func setCoversDesktopItems(_ covers: Bool) { coversDesktopItems = covers }
     func setAudio(enabled: Bool, volume: Double) { audioEnabled = enabled; audioVolume = volume }
 }

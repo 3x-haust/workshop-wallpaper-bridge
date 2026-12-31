@@ -1,4 +1,5 @@
 import XCTest
+@testable import WorkshopWallpaperBridgeApp
 
 final class ScreenSaverFeatureTests: XCTestCase {
     func testScreenSaverSettingsOpenUsesWallpaperSettingsPane() throws {
@@ -20,8 +21,9 @@ final class ScreenSaverFeatureTests: XCTestCase {
 
         XCTAssertTrue(settingsTab.contains("settings.animateScreenSaver"))
         XCTAssertTrue(localizableEn.contains("\"settings.animateScreenSaver\" = \"Animate Screen Saver\";"))
-        XCTAssertTrue(statusMenu.contains("settings.animateScreenSaver"))
-        XCTAssertTrue(viewModel.contains("Installed and selected Workshop Wallpaper Bridge Screen Saver"))
+        XCTAssertTrue(statusMenu.contains("menu.changeScreenSaver"))
+        XCTAssertTrue(viewModel.contains("status.saver.installed"))
+        XCTAssertTrue(localizableEn.contains("\"status.saver.installed\" = \"Installed and selected the screen saver.\";"))
         XCTAssertFalse(statusMenu.contains("Animate Lock Screen"))
         XCTAssertFalse(viewModel.contains("Animated Lock Screen"))
     }
@@ -124,7 +126,34 @@ final class ScreenSaverFeatureTests: XCTestCase {
         )
 
         XCTAssertTrue(source.contains("if asset.kind == .scene {"))
-        XCTAssertTrue(source.contains("SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: sourceURL)?.path"))
+        XCTAssertTrue(source.contains("SceneVideoCache.playableVideoURL(assetID: asset.id"))
+    }
+
+    func testLockScreenPrefersTheRenderersFilmThenTheBuiltInEnginesOne() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "films-\(UUID().uuidString)")
+        let previous = SceneVideoCache.overrideCacheDirectoryURL
+        SceneVideoCache.overrideCacheDirectoryURL = root
+        defer { SceneVideoCache.overrideCacheDirectoryURL = previous; try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appending(path: "scene.pkg")
+        try Data([1]).write(to: source)
+        func film(_ id: String) throws -> URL {
+            let url = SceneVideoCache.cachedVideoURL(assetId: id)
+            try Data([1]).write(to: url)
+            return url
+        }
+        func playable() -> String? { SceneVideoCache.playableVideoURL(assetID: "a", propertySuffix: "-p1f", sourceURL: source)?.lastPathComponent }
+        XCTAssertNil(playable())
+        _ = try film("a")
+        XCTAssertEqual(playable(), "a.mp4")
+        let live = try film(SceneVideoCache.engineRecordingID(assetID: "a", propertySuffix: "-p1f"))
+        XCTAssertEqual(playable(), "a-film-p1f.mp4")
+        for other in ["a-film", "a-film-p2", "a-live", "a-live-p1f", "a-live-note", "b-film"] { _ = try film(other) }
+        SceneVideoCache.removeOldEngineRecordings(assetID: "a", keeping: live)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(),
+                       ["a-film-p1f.mp4", "a-live-note.mp4", "a.mp4", "b-film.mp4", "scene.pkg"])
+        _ = try film("a-p1f")
+        XCTAssertEqual(playable(), "a-p1f.mp4")
     }
 
     func testScreenSaverViewHasAppKitDrawingFallbackForLegacyHosts() throws {

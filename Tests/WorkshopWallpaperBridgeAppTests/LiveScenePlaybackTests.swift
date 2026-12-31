@@ -5,6 +5,17 @@ import WorkshopWallpaperCore
 
 @MainActor
 final class LiveScenePlaybackTests: XCTestCase {
+    override func setUp() async throws {
+        try await super.setUp()
+        // These cover the paths behind the built-in engine: native layers and the separate renderer.
+        SceneWallpaperContentFactory.usesBuiltInEngine = false
+    }
+
+    override func tearDown() async throws {
+        SceneWallpaperContentFactory.usesBuiltInEngine = true
+        try await super.tearDown()
+    }
+
     func testAuthoredSceneClockAndShortClickReachNativeView() async throws {
         let root = try fixtureDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

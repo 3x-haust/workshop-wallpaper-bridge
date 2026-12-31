@@ -179,3 +179,7 @@ private struct GitHubReleaseAsset: Decodable {
         case browserDownloadURL = "browser_download_url"
     }
 }
+
+enum SupportPage {
+    static let url = URL(string: "https://github.com/3x-haust/workshop-wallpaper-bridge#readme")!
+}

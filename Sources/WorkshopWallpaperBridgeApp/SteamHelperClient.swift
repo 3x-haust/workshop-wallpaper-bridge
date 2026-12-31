@@ -10,6 +10,11 @@ struct WorkshopItem: Codable, Equatable, Identifiable, Sendable {
     let size: UInt64?
     var creatorID: String?
     var tags: [String]?
+    /// Told only when asked about one item.
+    var score: Double?
+    var creatorName: String?
+    var creatorAvatar: String?
+    var creatorItems: Int?
 }
 
 struct SteamCommand: Encodable, Sendable {
@@ -21,6 +26,7 @@ struct SteamCommand: Encodable, Sendable {
     var query: String?
     var page: Int?
     var sort: String?
+    var list: String?
     var kind: String?
     var genre: String?
     var tagGroups: [[String]]?
@@ -75,6 +81,9 @@ final class SteamHelperClient: SteamHelperTransport {
     }
 
     static var bundledExecutable: URL {
+        #if DEBUG
+        if let standIn = DevSession.steamHelper { return standIn }
+        #endif
         if let resources = Bundle.main.resourceURL {
             let bundled = resources.appending(path: "Steam/wwb-steam-helper")
             if FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }

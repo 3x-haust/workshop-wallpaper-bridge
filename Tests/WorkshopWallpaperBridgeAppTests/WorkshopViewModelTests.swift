@@ -21,6 +21,96 @@ final class WorkshopViewModelTests: XCTestCase {
         XCTAssertNil(model.account, "A saved file is not proof that Steam accepted the session")
     }
 
+    func testSavedSessionKeepsTryingWhenSteamCannotBeReached() async throws {
+        let (fixture, client, model) = try makeSavedSession()
+
+        for attempt in 2...4 {
+            client.emit(SteamEvent(id: try XCTUnwrap(client.commands.last?.id), type: "error", code: "disconnected"))
+            await waitUntil { client.commands.count == attempt }
+            XCTAssertEqual(client.commands.last?.command, "resume")
+        }
+        client.emit(SteamEvent(id: try XCTUnwrap(client.commands.last?.id), type: "authenticated", account: "fixture"))
+
+        XCTAssertEqual(model.account, "fixture")
+        XCTAssertFalse(model.isReconnecting)
+        withExtendedLifetime(fixture) {}
+    }
+
+    func testRefusedSavedSessionStopsAfterTwoMoreTries() async throws {
+        let (fixture, client, model) = try makeSavedSession()
+
+        for attempt in 1...3 {
+            await waitUntil { client.commands.count == attempt && model.operation == "login" }
+            client.emit(SteamEvent(id: try XCTUnwrap(client.commands.last?.id), type: "error", code: "authenticationFailed"))
+            await waitUntil { model.operation != "stopping" }
+        }
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(client.commands.count, 3)
+        XCTAssertFalse(model.isReconnecting)
+        XCTAssertEqual(model.statusKey, "workshop.error.authentication")
+        withExtendedLifetime(fixture) {}
+    }
+
+    /// The account sheet cancels a sign-in when it closes, but never the saved session's own reconnection.
+    func testOnlyManualSignInCountsAsSigningIn() throws {
+        let (fixture, _, model) = try makeSavedSession()
+        XCTAssertEqual(model.operation, "login")
+        XCTAssertFalse(model.isSigningIn)
+
+        fixture.model.loginQR()
+        XCTAssertTrue(fixture.model.isSigningIn)
+    }
+
+    private func makeSavedSession() throws -> (Fixture, FakeSteamClient, WorkshopViewModel) {
+        let fixture = try makeFixture()
+        let credential = fixture.root.appending(path: "Steam/credentials.json")
+        try FileManager.default.createDirectory(at: credential.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("synthetic-credentials".utf8).write(to: credential)
+        let client = FakeSteamClient()
+        let model = WorkshopViewModel(
+            library: fixture.library, root: fixture.root, client: client, userDefaults: fixture.defaults, resumeDelays: [.milliseconds(5)]
+        )
+        return (fixture, client, model)
+    }
+
+    func testRowsLoadOneAtATimeAndLetTheUserGoFirst() throws {
+        let fixture = try makeFixture()
+        authenticate(fixture)
+        let sent = fixture.client.commands.count
+        let rows = WorkshopRow.rows(month: 1)
+        rows.prefix(3).forEach(fixture.model.load)
+        XCTAssertEqual(fixture.client.commands.count, sent + 1)
+        XCTAssertFalse(fixture.model.isBusy)
+
+        // A click during a row waits for its answer, then goes before the next row.
+        let other = WorkshopItem(id: "42", title: "Other", description: "", previewURL: nil, kind: "web", size: nil)
+        fixture.model.showDetails(other)
+        XCTAssertEqual(fixture.client.commands.count, sent + 1)
+        fixture.client.emit(SteamEvent(id: fixture.client.commands[sent].id, type: "items", items: [item()], total: 1, page: 1))
+        XCTAssertEqual(fixture.model.rows["approved"], .items([item()]))
+        XCTAssertEqual(fixture.client.commands.last?.command, "details")
+        fixture.client.emit(SteamEvent(id: fixture.client.commands[sent + 1].id, type: "detail", item: other))
+
+        XCTAssertEqual(fixture.client.commands.count, sent + 3)
+        XCTAssertEqual(fixture.client.commands.last?.sort, "popular")
+        fixture.client.emit(SteamEvent(id: fixture.client.commands[sent + 2].id, type: "error", code: "requestFailed"))
+        XCTAssertEqual(fixture.model.rows["trending"], .failed)
+        XCTAssertNotNil(fixture.model.account, "A failed row must not end the session")
+        XCTAssertEqual(fixture.client.commands.last?.query, "winter")
+    }
+
+    func testRowsAreApprovedAndFollowTheAllowedAges() {
+        var ages = WorkshopSearchFilters()
+        ages.setAllShown(true, in: .ageRating)
+        ages.setSelection(.exclude, for: "Scene")
+        let row = WorkshopRow.rows(month: 7).first { $0.id == "tag.Cyberpunk" }
+        XCTAssertEqual(row?.filters(ages: WorkshopSearchFilters()).tagGroups, [["Approved"], ["Everyone"], ["Cyberpunk"]])
+        XCTAssertEqual(row?.filters(ages: ages).tagGroups, [["Approved"], ["Cyberpunk"]])
+        XCTAssertEqual(row?.filters(ages: ages).excludedTags, [])
+        XCTAssertTrue(WorkshopRow.rows(month: 7).contains { $0.query == "summer" })
+    }
+
     func testExplicitLogoutStaysLoggedOutAcrossLaunchesUntilReconnect() async throws {
         let fixture = try makeFixture()
         let credential = fixture.root.appending(path: "Steam/credentials.json")
@@ -698,23 +788,23 @@ final class WorkshopViewModelTests: XCTestCase {
         XCTAssertTrue(fixture.model.hasNextPage, "Filtered collections must not hide subsequent pages")
     }
 
-    func testSearchPageNumbersUseServerTotalsAndStayWithinSixPages() throws {
+    func testSearchPageNumbersUseServerTotalsAndStayWithinFivePages() throws {
         let cases: [(page: Int, total: Int, pageSize: Int?, count: Int?, numbers: [Int])] = [
             (1, 0, 20, 1, [1]),
             (1, 1, 20, 1, [1]),
             (2, 41, 20, 3, [1, 2, 3]),
-            (1, 120, 20, 6, [1, 2, 3, 4, 5, 6]),
-            (4, 200, 20, 10, [2, 3, 4, 5, 6, 7]),
-            (10, 200, 20, 10, [5, 6, 7, 8, 9, 10]),
+            (1, 120, 20, 6, [1, 2, 3, 4, 5]),
+            (4, 200, 20, 10, [2, 3, 4, 5, 6]),
+            (10, 200, 20, 10, [6, 7, 8, 9, 10]),
             (3, 200, nil, nil, [3]),
             (3, 200, 0, nil, [3]),
             (3, 200, -1, nil, [3]),
             (1, -1, 20, 1, [1]),
             (5, 0, 20, 1, [5]),
             (1, Int.max, Int.max, 1, [1]),
-            (Int.max, Int.max, 1, Int.max, Array((Int.max - 5)...Int.max)),
+            (Int.max, Int.max, 1, Int.max, Array((Int.max - 4)...Int.max)),
             (Int.max / 20, Int.max, 20, Int.max / 20 + 1,
-             Array((Int.max / 20 - 4)...(Int.max / 20 + 1)))
+             Array((Int.max / 20 - 3)...(Int.max / 20 + 1)))
         ]
         for value in cases {
             let fixture = try makeFixture()
@@ -752,7 +842,7 @@ final class WorkshopViewModelTests: XCTestCase {
         fixture.model.genreFilter = "Nature"
         fixture.model.applyFilters()
         XCTAssertEqual(fixture.model.page, 2)
-        XCTAssertEqual(fixture.model.pageNumbers, [1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(fixture.model.pageNumbers, [1, 2, 3, 4, 5])
         XCTAssertEqual(fixture.client.commands.last?.id, pending.id)
 
         fixture.client.emit(SteamEvent(id: pending.id, type: "items", items: [item()], total: 200, page: 4, pageSize: 20))
@@ -1021,7 +1111,7 @@ final class WorkshopViewModelTests: XCTestCase {
         let download = try await completeDownload(fixture)
         fixture.player.handler?(.ready(assetID: "stale"))
         XCTAssertNil(fixture.library.activeWallpaperAssetID)
-        fixture.library.stopPlayback()
+        fixture.library.stopSelectedPlayback()
         fixture.player.handler?(.ready(assetID: download.id))
         XCTAssertNil(fixture.library.activeWallpaperAssetID)
         XCTAssertNil(fixture.defaults.string(forKey: "lastPlayedAssetId"))
@@ -1081,7 +1171,7 @@ final class WorkshopViewModelTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let player = WorkshopTestPlayer()
-        let library = AppViewModel(store: LibraryStore(root: root), loginItemController: WorkshopLoginItems(), wallpaperPlayer: player, userDefaults: defaults, scenePreparer: scenePreparer)
+        let library = AppViewModel(store: LibraryStore(testRoot: root), loginItemController: WorkshopLoginItems(), wallpaperPlayer: player, userDefaults: defaults, scenePreparer: scenePreparer)
         let client = FakeSteamClient()
         return Fixture(root: root, library: library, model: WorkshopViewModel(library: library, root: root, client: client, userDefaults: defaults), client: client, player: player, defaults: defaults)
     }
@@ -1181,13 +1271,13 @@ private final class WorkshopTestPlayer: WallpaperPlaying {
     }
     var handler: ((WallpaperPlaybackEvent) -> Void)?
     func setPlaybackStatusHandler(_ handler: @escaping (WallpaperPlaybackEvent) -> Void) { self.handler = handler }
-    func play(asset: WallpaperAsset, autoPauseWhenCovered: Bool, displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?) throws {
+    func play(asset: WallpaperAsset, displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?) throws {
         if shouldFail { throw SteamBridgeError.noProject }
         playedID = asset.id
         pendingID = asset.id
         if readySynchronously { finishPendingPlayback() }
     }
-    func play(asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+    func play(asset: WallpaperAsset, on displayIDs: Set<String>,
               displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?,
               completion: @escaping (Result<Set<String>, Error>) -> Void) throws {
         handler = { [weak self] event in
@@ -1202,12 +1292,12 @@ private final class WorkshopTestPlayer: WallpaperPlaying {
             default: break
             }
         }
-        try play(asset: asset, autoPauseWhenCovered: autoPauseWhenCovered, displayMode: displayMode,
+        try play(asset: asset, displayMode: displayMode,
                  audioEnabled: audioEnabled, audioVolume: audioVolume)
     }
     func stop() { stopCount += 1; cancelPendingPlayback() }
     func setDisplayMode(_ mode: WallpaperDisplayMode) {}
-    func setAutoPauseWhenCovered(_ enabled: Bool) {}
+
 }
 
 @MainActor

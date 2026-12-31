@@ -11,7 +11,7 @@ Please use GitHub private vulnerability reporting if it is enabled, or contact t
 - Authentication operations affect the Steam app or unrelated sessions, or bypass account permissions.
 - Incomplete downloads appear completed, or imports silently overwrite an existing library copy.
 - Workshop metadata, symlinks, or scene package entries can escape the selected project directory.
-- A local web wallpaper can load unexpected remote content or execute outside the restricted WebView boundary.
+- A web wallpaper can read local files outside its own folder or execute outside the restricted WebView boundary. Loading online resources is intended.
 - Scene package parsing can trigger unsafe memory, decompression, or large-file behavior.
 - The app exposes, uploads, or redistributes local creator assets.
 

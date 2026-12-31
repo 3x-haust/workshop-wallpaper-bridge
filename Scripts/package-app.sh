@@ -235,6 +235,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
   <true/>
   <key>NSAppleEventsUsageDescription</key>
   <string>Show the current song, album artwork and playback time from Music or Spotify in your wallpaper.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 </dict>
 </plist>
 PLIST
@@ -313,6 +315,8 @@ PLIST
 bash "$ROOT/Scripts/build-wallpaper-extension.sh" "$WALLPAPER_EXTENSION_DIR/Contents/MacOS/$WALLPAPER_EXTENSION_EXECUTABLE"
 mkdir -p "$RESOURCES_DIR/Third Party Notices"
 cp "$WALLPAPER_EXTENSION_SOURCE/LICENSE.driftwood" "$RESOURCES_DIR/Third Party Notices/Driftwood LICENSE.txt"
+cp "$ROOT/Sources/FreeType/LICENSE.txt" "$RESOURCES_DIR/Third Party Notices/FreeType LICENSE.txt"
+cp "$ROOT/Sources/LetterFields/LICENSE.txt" "$RESOURCES_DIR/Third Party Notices/msdfgen LICENSE.txt"
 chmod +x "$MACOS_DIR/Workshop Wallpaper Bridge" "$MACOS_DIR/wwbctl"
 chmod +x "$SAVER_MACOS_DIR/$SAVER_EXECUTABLE"
 strip_quarantine_metadata "$APP_DIR"

@@ -4,12 +4,19 @@
 
 The app is a native macOS browser for a private wallpaper library and authenticated Steam Workshop content. SwiftUI, AppKit, the system font and SF Symbols remain the UI stack.
 
-- **Explore:** server-backed search and sorting; a filter sheet for age, type, genre, resolution and features; thumbnail grid; selected-item preview and details. Tags have neutral/include/exclude states. Everyone-only is the initial and reset age setting; filter choices persist.
-- **My Wallpapers:** the local library, single-item application, multiple selection and existing conversion, display-mode and rotation controls.
-- **Settings:** existing playback, audio, integration, permissions, assets and language controls.
-- Steam account status and authentication are available at the bottom of the sidebar. Playback status and Stop remain in the bottom bar.
+The layout and the default Dark theme follow the current Wallpaper Engine for Windows. Only its arrangement and behavior are a reference; its icons, images and code are never copied.
 
-The default content size is 1180 × 760 points; the minimum is 640 × 560. The sidebar is 174 points wide, collapsing to a 64-point icon rail below 900 points. A 300-point inspector appears when the remaining content has enough room. Smaller windows expose the same details in a sheet, not by shrinking text or hiding actions.
+- **Installed:** the local library grid, search, sorting, filters, multiple selection, and the playlist with local imports below it.
+- **Discover:** rows of approved, trending, seasonal and per-tag wallpapers. Arrows page a row, and **More** opens Workshop with the same filter. Rows load one at a time and follow the allowed ages.
+- **Workshop:** server-backed search, sorting and paging, with a filter column for features, type, age, resolution and genre. Everyone-only is the initial and reset age setting; filter choices persist.
+- **Inspector:** the selected wallpaper's preview and actions, then its own properties, playback speed, alignment, flip, image filter, colors and presets. Every change shows on the desktop at once and is remembered per wallpaper.
+- **Free** alignment adds horizontal, vertical and zoom sliders. Display profiles keep which wallpaper and alignment every display has.
+- One strip above the grid reports progress and failures. A failure stays until it is dismissed or something else happens.
+- **Displays** and **Settings** open over the window from the top right. The Steam account is in the title bar.
+
+The default content size is 1240 × 820 points. The 320-point inspector is shown from 900 points of width; narrower windows open the same details in a sheet.
+
+A saved Steam session signs in at launch. When Steam cannot be reached it keeps trying with growing pauses; a refused session is tried three times in total. Signing out, or cancelling a sign-in, turns this off.
 
 ## Visual language
 
@@ -17,15 +24,14 @@ The default content size is 1180 × 760 points; the minimum is 640 × 560. The s
 
 | Role | Value |
 | --- | --- |
-| Main background | `#141619` |
-| Sidebar and inspector | `#1B1D21` |
-| Controls | `#202328` |
-| Raised surface | `#282C32` |
-| Dividers | `#30343A` |
-| Main text | `#EFF1F4` |
-| Secondary text | `#9CA3AE` |
-| Accent | `#79ADFF` |
-| Selected navigation | `#263B59` |
+| Background | `#222222` |
+| Surface and borders | `#3C3C3C` |
+| Raised surface | `#4C4C4C` |
+| Fields | `#090909` |
+| Main text | `#EFEFEF` |
+| Secondary text | `#CFCFCF` |
+| Accent | `#4183F5` |
+| Warning | `#F0B27A` |
 
 Use 25-point semibold screen headings, 20-point inspector titles, 12–13-point controls and 10–12-point secondary metadata. Main content gutters are 20–24 points. Thumbnails and controls have 6–7-point corners; selection uses a thin accent outline. Images carry the visual emphasis. Do not add decorative cards, gradients, new fonts or icon libraries.
 
@@ -35,7 +41,7 @@ Keep accessible names on icon-only navigation and buttons. Preserve keyboard act
 
 Selecting a supported installed item requests immediate application. A new Workshop item uses **Download & Apply**: explicit download completion, storage validation, existing-copy linking or safe library import, support assessment, then playback. No extra Workshop import button is required. Local copied-folder imports retain their explicit selection and copy operation.
 
-There is no separate Downloads tab. Explore shows download and preparation progress; My Wallpapers owns completed-item management. Removing a library item also removes its completed download and playback caches, without touching source files or account data.
+There is no separate Downloads tab. Workshop shows download and preparation progress; Installed owns completed-item management. Removing a library item also removes its completed download and playback caches, without touching source files or account data.
 
 Required scene rendering finishes before Download & Apply replaces the current wallpaper. Fresh render caches are reused. Shared renders may finish caching after cancellation, but cannot apply a cancelled selection.
 
