@@ -56,6 +56,13 @@ jobs:
         with:
           global-json-file: SteamHelper/global.json
 
+      - name: Pick the newest Xcode
+        shell: bash
+        run: |
+          xcode="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)"
+          ls -d /Applications/Xcode*.app
+          if [ -n "$xcode" ]; then echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
+
       - name: Show Swift version
         run: swift --version
 
@@ -163,13 +170,6 @@ jobs:
             --team-id "$MACOS_NOTARY_TEAM_ID" \
             --password "$MACOS_NOTARY_PASSWORD" \
             --keychain "$keychain_path"
-
-      - name: Pick an Xcode for the system wallpaper extension
-        shell: bash
-        run: |
-          xcode="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)"
-          ls -d /Applications/Xcode*.app
-          if [ -n "$xcode" ]; then echo "WALLPAPER_EXTENSION_DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
 
       - name: Build app bundle and DMG
         env:

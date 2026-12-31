@@ -45,7 +45,7 @@ public struct SceneJointSway: Sendable, Equatable {
         func number(_ key: String) -> Double? { (settings[key] as? NSNumber)?.doubleValue }
         func vector(_ key: String) -> SIMD3<Double>? {
             guard let text = settings[key] as? String else { return nil }
-            let numbers = text.split(separator: " ").map { Double($0) ?? 0 } + [0, 0, 0]
+            let numbers: [Double] = text.split(separator: " ").map { Double($0) ?? 0 } + [0, 0, 0]
             return SIMD3(numbers[0], numbers[1], numbers[2])
         }
         func held(_ keys: [String]) -> Axes {

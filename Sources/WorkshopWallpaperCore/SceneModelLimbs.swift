@@ -21,7 +21,7 @@ extension SceneModel {
             if flag("ikce"), !flag("ik") { low = number("ikrminl") ?? 0; high = number("ikrmaxl") ?? 0 }
             stretches = flag("ikse"); isFree = flag("ikfe")
             if flag("ge") {
-                let numbers = (settings["gd"] as? String ?? "").split(separator: " ").map { Double($0) ?? 0 } + [0, 0, 0]
+                let numbers: [Double] = (settings["gd"] as? String ?? "").split(separator: " ").map { Double($0) ?? 0 } + [0, 0, 0]
                 gravity = SIMD3(numbers[0], numbers[1], numbers[2]) * (number("m") ?? 1000)
             }
             let part = (number("tf") ?? 0) / 100
