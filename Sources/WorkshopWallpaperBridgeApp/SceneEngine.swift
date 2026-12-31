@@ -2354,12 +2354,12 @@ final class SceneEngine {
             // Of several effects only the last one paints it.
             guard let effect = layer.effects.last, active.contains(where: { $0.key == effect.key }) else { return }
             let first = layer.effects.first?.passes.first(where: \.isDrawn)
-            let corners = first.flatMap { corners(of: $0, size) }
+            let places: [Float]? = first.flatMap { corners(of: $0, size) }
             let main = effect.passes.lastIndex(where: \.isDrawn)
             for (index, var pass) in effect.passes.enumerated() where pass.target == nil && pass.isDrawn {
                 if index == main { pass.blending = "additive" }
                 attach(scene)
-                if let corners { quad(corners) } else { quad(center: center, size: size) }
+                if let places { quad(places) } else { quad(center: center, size: size) }
                 draw(pass, context, onScene: true)
             }
             leaveSolid()

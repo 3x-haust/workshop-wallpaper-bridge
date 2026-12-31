@@ -65,9 +65,9 @@ final class SceneEngineSpeaker: SceneEnginePlaying, @unchecked Sendable {
     /// `data` has to be a file that can be played. It is read in the background.
     @MainActor init(_ data: Data, loops: Bool, at time: TimeInterval = 0) {
         state.withLockUnchecked { $0.isLooping = loops; $0.start = time }
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let read = Self.read(data)
-            await MainActor.run { self?.loaded(read) }
+        Task { @MainActor [weak self] in
+            let read = await Task.detached(priority: .userInitiated) { Self.read(data) }.value
+            self?.loaded(read)
         }
     }
 
