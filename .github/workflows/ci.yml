@@ -44,7 +44,25 @@ jobs:
         run: swift --version
 
       - name: Run tests
-        run: swift test
+        run: swift test --parallel --num-workers 2
+
+      - name: Show where a test crashed
+        if: failure()
+        shell: bash
+        run: |
+          sleep 10
+          for report in ~/Library/Logs/DiagnosticReports/*.ips; do
+            [ -e "$report" ] || continue
+            echo "== $report"
+            python3 - "$report" <<'PY'
+          import json, sys
+          report = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(report.get("exception"), report.get("termination"), report.get("asi"))
+          images = report["usedImages"]
+          for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:30]:
+              print(" ", images[frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
+          PY
+          done
 
       - name: Build system wallpaper extension
         run: bash Scripts/build-wallpaper-extension.sh "$RUNNER_TEMP/wallpaper-extension/WorkshopWallpaperBridgeWallpaper"
