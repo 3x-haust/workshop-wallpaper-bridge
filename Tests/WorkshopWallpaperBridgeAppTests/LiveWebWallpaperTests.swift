@@ -268,6 +268,8 @@ final class LiveWebWallpaperTests: XCTestCase {
             window.sendEvent(event)
             try await Task.sleep(for: .milliseconds(80))
         }
+        // The page hears of the mouse in its own process, which can take a while on a busy Mac.
+        _ = try await becomesTrue(view, "ry !== \(originalRotation)")
         let draggedValue = try await view.webView.evaluateJavaScript("ry")
         let draggedRotation = try XCTUnwrap(draggedValue as? Double)
         XCTAssertNotEqual(draggedRotation, originalRotation, "Native mouse dragging must rotate the WebGL cube")
