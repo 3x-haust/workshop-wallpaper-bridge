@@ -14,6 +14,8 @@ final class NowPlayingReader {
     /// macOS will not say; other ways have to do.
     var onUnavailable: (() -> Void)?
     private var process: Process?
+    /// Tells what an earlier process still says from what this one does.
+    private var run = 0
     private var restart: Task<Void, Never>?
     private var failures = 0
 
@@ -24,23 +26,23 @@ final class NowPlayingReader {
         made.executableURL = URL(filePath: "/usr/bin/osascript")
         made.arguments = ["-l", "JavaScript", "-e", script]
         made.standardInput = FileHandle.nullDevice; made.standardError = FileHandle.nullDevice; made.standardOutput = pipe
-        pipe.fileHandleForReading.readabilityHandler = { [weak self, weak made] handle in
+        run += 1
+        let own = run
+        let heard: @MainActor @Sendable (Data) -> Void = { [weak self] line in
+            guard let self, self.process != nil, self.run == own else { return }
+            self.hear(line)
+        }
+        let ended: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, self.process != nil, self.run == own else { return }
+            self.process = nil
+            self.failed()
+        }
+        pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            for line in lines.add(data) {
-                Task { @MainActor in
-                    guard let self, let made, self.process === made else { return }
-                    self.hear(line)
-                }
-            }
+            for line in lines.add(data) { Task { @MainActor in heard(line) } }
         }
-        made.terminationHandler = { [weak self] ended in
-            Task { @MainActor in
-                guard let self, self.process === ended else { return }
-                self.process = nil
-                self.failed()
-            }
-        }
+        made.terminationHandler = { _ in Task { @MainActor in ended() } }
         do { try made.run(); process = made } catch { onUnavailable?() }
     }
 
