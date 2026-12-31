@@ -27,6 +27,7 @@ internal static class ExplorerTests
             ("invalid option values and JSON types return invalidRequest", InvalidOptions),
             ("invalid queries and pages return invalidRequest", InvalidQueryAndPage),
             ("metadata preserves creator ID and original tags without invented fields", Metadata),
+            ("personal lists ask Steam by its own names and keep the exclusions", PersonalLists),
             ("search events retain metadata, total and page size after filtering", SearchEvents),
         };
         foreach (var test in tests)
@@ -269,7 +270,9 @@ internal static class ExplorerTests
         Equal("Video,Sci-Fi,Custom creator tag", string.Join(',', item.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString())), "tags");
         Equal("video", item.GetProperty("kind").GetString(), "kind");
         Equal("Original description", item.GetProperty("description").GetString(), "description");
-        Equal("creatorID,description,id,kind,previewURL,size,tags,title", string.Join(',', item.EnumerateObject().Select(p => p.Name).Order()), "only supported metadata fields");
+        Equal("creatorAvatar,creatorID,creatorItems,creatorName,description,id,kind,previewURL,score,size,tags,title", string.Join(',', item.EnumerateObject().Select(p => p.Name).Order()), "only supported metadata fields");
+        foreach (var unknown in new[] { "creatorAvatar", "creatorItems", "creatorName", "score" })
+            Equal(JsonValueKind.Null, item.GetProperty(unknown).ValueKind, unknown + " stays empty until Steam tells it");
         details.Resetcreator();
         details.tags.Clear();
         item = JsonSerializer.SerializeToElement(WorkshopItem.From(details));
@@ -278,6 +281,23 @@ internal static class ExplorerTests
         details.creator = 0;
         item = JsonSerializer.SerializeToElement(WorkshopItem.From(details));
         Equal(JsonValueKind.Null, item.GetProperty("creatorID").ValueKind, "zero creator is not an account");
+    }
+
+    private static void PersonalLists()
+    {
+        var search = Build(new { query = "", page = 3 });
+        foreach (var (list, type) in new[] { ("favorites", "myfavorites"), ("likes", "filesvotedup"), ("own", "myfiles") })
+        {
+            var request = WorkshopPeople.BuildListRequest(list, 3, 76561198000000123, search);
+            Equal(type, request.type, list + " type");
+            Equal(431960u, request.appid, list + " appid");
+            Equal(76561198000000123ul, request.steamid, list + " steamid");
+            Equal(3u, request.page, list + " page");
+            Equal(30u, request.numperpage, list + " numperpage");
+            Equal("Questionable,Mature", string.Join(',', request.excludedtags), list + " excluded ages");
+        }
+        foreach (var (sort, type) in WorkshopPeople.Sorts)
+            Equal((uint)type, Build(new { query = "", page = 1, sort }).query_type, sort + " query_type");
     }
 
     private static void SearchEvents()

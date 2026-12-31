@@ -7,6 +7,7 @@ internal sealed class HelperFailure(string code) : Exception(code)
     {
         "authenticationRequired" => "Sign in to Steam to continue.",
         "authenticationFailed" => "Steam sign-in failed. Please sign in again.",
+        "rateLimited" => "Steam is refusing sign-ins for a while. Please try again later.",
         "credentialsUnavailable" => "Saved Steam sign-in is unavailable. Please sign in again.",
         "credentialStorageFailed" => "Steam sign-in could not be saved securely.",
         "disconnected" => "The Steam connection ended. Please sign in again.",
