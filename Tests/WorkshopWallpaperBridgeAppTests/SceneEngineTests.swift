@@ -381,9 +381,9 @@ final class SceneEngineTests: SceneEngineTestCase {
         let asset = AVURLAsset(url: output)
         let duration = try await asset.load(.duration).seconds
         XCTAssertEqual(duration, 2, accuracy: 0.05)
-        nonisolated(unsafe) let generator = AVAssetImageGenerator(asset: asset)
-        generator.requestedTimeToleranceBefore = .zero; generator.requestedTimeToleranceAfter = .zero
         func brightness(_ seconds: Double) async throws -> [Double] {
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.requestedTimeToleranceBefore = .zero; generator.requestedTimeToleranceAfter = .zero
             let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
             let pixels = try SceneEngineTexture.pixels(image)
             return (0..<200).map { Double(pixels.data[(50 * pixels.width + $0) * 4]) }
