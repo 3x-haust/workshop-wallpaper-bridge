@@ -19,7 +19,7 @@ struct DisplaySelectionPanel: View {
             Text(model.L("displays.title")).font(.browserHeading(33)).frame(height: 40).padding(.top, 13)
             VStack(spacing: 5) {
                 BrowserDropdown(
-                    title: model.L("displays.layout"), selection: Binding(get: { model.displayArrangement.layout }, set: model.setLayout),
+                    title: model.L("displays.layout"), selection: Binding(get: { model.displayArrangement.layout }, set: { model.setLayout($0) }),
                     options: DisplayArrangement.Layout.allCases.map { ($0, model.L("displays.layout.\($0.rawValue)")) }, isCentered: true
                 )
                 HStack(spacing: 5) {
