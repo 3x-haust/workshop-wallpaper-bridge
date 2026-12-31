@@ -101,7 +101,7 @@ struct SceneEngineLighting {
                 let own = lamp.shadow?.matrices ?? []
                 return (0..<count).flatMap { index -> [Float] in
                     let matrix = own.indices.contains(index) ? own[index] : matrix_identity_double4x4
-                    return [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3].flatMap { [Float($0.x), Float($0.y), Float($0.z), Float($0.w)] }
+                    return matrix.floats
                 }
             }
             func fill(_ kind: Kind, _ name: String, _ size: Int, _ part: (Shining) -> [Float]) {

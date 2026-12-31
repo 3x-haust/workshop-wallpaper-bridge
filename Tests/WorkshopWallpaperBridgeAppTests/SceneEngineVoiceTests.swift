@@ -110,7 +110,8 @@ final class SceneEngineVoiceTests: XCTestCase {
         // In the middle both sides are as quiet as they get; from the far right more comes out of the right.
         XCTAssertEqual(gains(SIMD3(960, 540, 0)), SIMD2(0.2, 0.2))
         let right = gains(SIMD3(4960, 540, 0)), left = gains(SIMD3(-3040, 540, 0))
-        XCTAssertEqual(right.x, 0.2); XCTAssertEqual(right.y, (1 + 0.7071 * (4000 - 2000) / 4000.0.squared(2000).squareRoot()) / 2, accuracy: 1e-9)
+        let side: Double = 0.7071 * 2000 / 4000.0.squared(2000).squareRoot()
+        XCTAssertEqual(right.x, 0.2); XCTAssertEqual(right.y, (1 + side) / 2, accuracy: 1e-9)
         XCTAssertEqual(left.x, right.y, accuracy: 1e-12); XCTAssertEqual(left.y, right.x)
         // Only the depth makes it quieter.
         XCTAssertEqual(gains(SIMD3(960, 540, -750)), SIMD2(0.1, 0.1))

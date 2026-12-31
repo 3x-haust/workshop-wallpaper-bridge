@@ -61,7 +61,7 @@ final class SceneEngineGlow {
         glEnable(GLenum(GL_CULL_FACE)); glFrontFace(GLenum(GL_CW)); glCullFace(GLenum(GL_FRONT))
         glUseProgram(program.id)
         for uniform in program.uniforms {
-            program.set(uniform, [place.columns.0, place.columns.1, place.columns.2, place.columns.3].flatMap { [Float($0.x), Float($0.y), Float($0.z), Float($0.w)] })
+            program.set(uniform, place.floats)
         }
         mesh.draw()
         glCullFace(GLenum(GL_BACK)); glDisable(GLenum(GL_CULL_FACE)); glDisable(GLenum(GL_DEPTH_TEST)); glDepthMask(0)

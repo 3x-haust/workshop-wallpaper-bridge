@@ -60,8 +60,8 @@ final class SceneEngineOcclusion {
                 switch uniform.name {
                 case "place":
                     let place = view.matrix * shape.place
-                    program.set(uniform, [place.columns.0, place.columns.1, place.columns.2, place.columns.3].flatMap { [Float($0.x), Float($0.y), Float($0.z), Float($0.w)] })
-                case "facing": program.set(uniform, [facing.columns.0, facing.columns.1, facing.columns.2].flatMap { [Float($0.x), Float($0.y), Float($0.z)] })
+                    program.set(uniform, place.floats)
+                case "facing": program.set(uniform, facing.columns.0.floats + facing.columns.1.floats + facing.columns.2.floats)
                 case "bones": if let bones = shape.bones { program.set(uniform, bones) }
                 default: break
                 }

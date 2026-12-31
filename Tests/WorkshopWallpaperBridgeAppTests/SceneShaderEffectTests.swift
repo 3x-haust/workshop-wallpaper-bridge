@@ -35,7 +35,8 @@ final class SceneShaderEffectTests: XCTestCase {
             continuation?.resume(throwing: CancellationError())
         }
         await fulfillment(of: [pending], timeout: 2)
-        let layer = try XCTUnwrap(view.layer?.sublayers?.flatMap { $0.sublayers ?? [] }.first { $0.name == "animated" })
+        let layers: [CALayer] = (view.layer?.sublayers ?? []).flatMap { $0.sublayers ?? [] }
+        let layer = try XCTUnwrap(layers.first { $0.name == "animated" })
         for _ in 0..<3 {
             view.tick()
             XCTAssertTrue(layer.contents as AnyObject? === processed, "Raw animation frames must not overwrite a processed image while its next GPU render is pending")
@@ -66,7 +67,8 @@ final class SceneShaderEffectTests: XCTestCase {
         view.mediaProvider = { media }
         await fulfillment(of: [failed], timeout: 2)
         XCTAssertNotNil(view.diagnostic)
-        let layer = try XCTUnwrap(view.layer?.sublayers?.flatMap { $0.sublayers ?? [] }.first { $0.name == "artwork" })
+        let layers: [CALayer] = (view.layer?.sublayers ?? []).flatMap { $0.sublayers ?? [] }
+        let layer = try XCTUnwrap(layers.first { $0.name == "artwork" })
         var previous: AnyObject?
         for (index, color) in [NSColor.red, .blue].enumerated() {
             let image = NSImage(size: rect.size, flipped: false) { rect in color.setFill(); rect.fill(); return true }

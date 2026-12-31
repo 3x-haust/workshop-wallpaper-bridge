@@ -161,7 +161,7 @@ final class SceneEngineShadows {
             for job in jobs {
                 glViewport(GLint(job.x), GLint(job.y), GLsizei(job.width), GLsizei(job.height))
                 let matrix = deeper * job.matrix * caster.place
-                if let place { program.set(place, [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3].flatMap { [Float($0.x), Float($0.y), Float($0.z), Float($0.w)] }) }
+                if let place { program.set(place, matrix.floats) }
                 caster.mesh.draw()
             }
         }

@@ -446,7 +446,8 @@ extension SceneEngineParticles {
             guard let place = world.locate(spot, source) else { return }
             let distance = simd_distance(place, particle.position)
             let mix = outer != inner ? min(1, max(0, (distance - inner) / (outer - inner))) : distance > inner ? 1 : 0
-            particle.velocity *= 1 - min(1, max(0, (strong + (weak - strong) * mix) * seconds)) * weight
+            let braking: Double = (strong + (weak - strong) * mix) * seconds
+            particle.velocity *= 1 - min(1, max(0, braking)) * weight
         case .distance(let spot, let wanted, let strength):
             guard let place = world.locate(spot, source) else { return }
             // Goes along with the point, then as far away as wanted.
@@ -483,7 +484,10 @@ extension SceneEngineParticles {
         let around = (vortex.fast + (vortex.slow - vortex.fast) * mix) * sound * world.force * world.speed
         var change = simd_cross(away / distance, axis) * around
         // What keeps something on its circle also makes up for the straight line of one step.
-        if length > 1e-6 { change += next * ((distance / length - 1) * (seconds > 0 ? vortex.hold / seconds : 0) + pull) }
+        if length > 1e-6 {
+            let hold: Double = seconds > 0 ? vortex.hold / seconds : 0
+            change += next * ((distance / length - 1) * hold + pull)
+        }
         particle.velocity += change * weight
     }
 
@@ -790,7 +794,11 @@ extension SceneEngineParticles {
                     }
                     var change = SIMD3<Double>()
                     if pushes > 0 { change += push / pushes * (apart * own) }
-                    if count > 0 { change += (velocity / count - old) * (along * own) + (middle / count - place) * (together * own) }
+                    if count > 0 {
+                        let turn: SIMD3<Double> = velocity / count - old, gather: SIMD3<Double> = middle / count - place
+                        change += turn * (along * own)
+                        change += gather * (together * own)
+                    }
                     var new = old + change
                     let now = simd_length(new)
                     if let most, now > max(most, simd_length(old)) { new *= most / now }

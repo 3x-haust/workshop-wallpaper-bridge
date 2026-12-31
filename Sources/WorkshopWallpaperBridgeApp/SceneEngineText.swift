@@ -281,9 +281,11 @@ struct SceneEngineText {
             let whole = SIMD2(Double(sheets[sheet].width), Double(sheets[sheet].height))
             let from = SIMD2(Double(cell.x), Double(cell.y + cell.height)) / whole, to = SIMD2(Double(cell.x + cell.width), Double(cell.y)) / whole
             func add(_ corners: inout [Float], _ pen: SIMD2<Double>) {
-                let own = [(low.x, low.y, from.x, from.y), (high.x, low.y, to.x, from.y), (low.x, high.y, from.x, to.y), (high.x, high.y, to.x, to.y)].map { x, y, u, v in
-                    [pen.x + turn.x * x - turn.y * y, pen.y + turn.y * x + turn.x * y, 0, u, v].map(Float.init)
+                func corner(_ x: Double, _ y: Double, _ u: Double, _ v: Double) -> [Float] {
+                    let across = pen.x + turn.x * x - turn.y * y, up = pen.y + turn.y * x + turn.x * y
+                    return [Float(across), Float(up), 0, Float(u), Float(v)]
                 }
+                let own = [corner(low.x, low.y, from.x, from.y), corner(high.x, low.y, to.x, from.y), corner(low.x, high.y, from.x, to.y), corner(high.x, high.y, to.x, to.y)]
                 // Between two letters the strip has no width.
                 if !corners.isEmpty { let last = Array(corners.suffix(5)); corners += last; corners += own[0] }
                 for corner in own { corners += corner }
@@ -342,8 +344,9 @@ struct SceneEngineText {
     var numbers: [[Float]] {
         let points = SceneEngineLetterSheet.points / CTFontGetSize(font), soft = min(6, blur * points), offset = shadow.map { simd_min($0.offset * points, SIMD2(6, 6)) } ?? .zero
         let rim = outline.map { max(0, min($0.width * points, 5.1, 5.1 - soft)) } ?? 0, rimColor = outline?.color ?? .zero, shade = shadow?.color ?? .zero
-        return [[Double(SceneEngineLetterSheet.reach * 2), rim, soft, min(6, (shadow?.blur ?? 0) * points)], [rimColor.x, rimColor.y, rimColor.z, offset.x], [shade.x, shade.y, shade.z, offset.y], [shadow?.opacity ?? 0, 0, 0, 0]]
-            .map { $0.map(Float.init) }
+        let blurred: Double = min(6, (shadow?.blur ?? 0) * points), opacity: Double = shadow?.opacity ?? 0
+        return [SIMD4<Double>(Double(SceneEngineLetterSheet.reach * 2), rim, soft, blurred).floats,
+                rimColor.floats + [Float(offset.x)], shade.floats + [Float(offset.y)], [Float(opacity), 0, 0, 0]]
     }
 
     private var lineHeight: Double { max(1, lines.height + spacing.y) }

@@ -42,7 +42,7 @@ struct SceneEngineCutout {
     static func hold(_ spots: inout [Spot], _ boxes: [(half: SIMD3<Double>, place: double4x4)], _ joints: [double4x4]) {
         var isInside = [Bool](repeating: false, count: spots.count), isShared = isInside, distances = [Double](repeating: 0, count: spots.count)
         for (joint, box) in boxes.enumerated() where joints.indices.contains(joint) {
-            func corner(_ x: Double, _ y: Double) -> SIMD2<Double> { let place = joints[joint] * box.place * SIMD4(box.half.x * x, box.half.y * y, 0, 1); return SIMD2(place.x, place.y) }
+            func corner(_ x: Double, _ y: Double) -> SIMD2<Double> { let whole: double4x4 = joints[joint] * box.place, place = whole * SIMD4<Double>(box.half.x * x, box.half.y * y, 0, 1); return SIMD2(place.x, place.y) }
             let a = corner(1, 1), b = corner(-1, 1), c = corner(-1, -1), across = b - a, down = c - b, wide = simd_length_squared(across), tall = simd_length_squared(down)
             for index in spots.indices {
                 let u = simd_dot(spots[index].place - a, across), v = simd_dot(spots[index].place - b, down)

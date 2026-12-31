@@ -657,7 +657,7 @@ enum SceneVideoRenderer {
         recordDirectory: URL,
         configuration: SceneVideoRenderConfiguration
     ) -> [String] {
-        [
+        var arguments: [String] = [
             "--window", windowArgument(for: configuration.size),
             "--silent",
             "--noautomute",
@@ -667,10 +667,11 @@ enum SceneVideoRenderer {
             "--record-seconds", String(configuration.seconds),
             "--record-fps", String(configuration.fps),
             "--record-exclude-live"
-        ] + configuration.excludedObjectIDs.flatMap { ["--render-debug", "skip-object=\($0)"] } + configuration.propertyArguments + [
-            "--assets-dir", configuration.assetsDirectory.path,
-            configuration.projectDirectory.path
         ]
+        for id in configuration.excludedObjectIDs { arguments += ["--render-debug", "skip-object=\(id)"] }
+        arguments += configuration.propertyArguments
+        arguments += ["--assets-dir", configuration.assetsDirectory.path, configuration.projectDirectory.path]
+        return arguments
     }
 
     /// Builds the ffmpeg invocation that encodes the recorded frame sequence
@@ -800,7 +801,7 @@ enum SceneVideoRenderer {
         fifoURL: URL,
         configuration: SceneVideoRenderConfiguration
     ) -> [String] {
-        [
+        var arguments: [String] = [
             "--window", windowArgument(for: configuration.size),
             "--silent",
             "--noautomute",
@@ -810,10 +811,11 @@ enum SceneVideoRenderer {
             "--record-seconds", String(configuration.seconds),
             "--record-fps", String(configuration.fps),
             "--record-exclude-live"
-        ] + configuration.excludedObjectIDs.flatMap { ["--render-debug", "skip-object=\($0)"] } + configuration.propertyArguments + [
-            "--assets-dir", configuration.assetsDirectory.path,
-            configuration.projectDirectory.path
         ]
+        for id in configuration.excludedObjectIDs { arguments += ["--render-debug", "skip-object=\(id)"] }
+        arguments += configuration.propertyArguments
+        arguments += ["--assets-dir", configuration.assetsDirectory.path, configuration.projectDirectory.path]
+        return arguments
     }
 
     /// Builds the ffmpeg invocation that reads raw RGBA frames from

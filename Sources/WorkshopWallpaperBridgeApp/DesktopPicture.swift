@@ -1,6 +1,6 @@
 import AppKit
 import ImageIO
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 /// A still of the playing wallpaper for macOS itself. macOS never looks at the app's window: it takes the color of

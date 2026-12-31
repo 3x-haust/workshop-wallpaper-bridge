@@ -115,6 +115,8 @@ final class SceneEngine {
         var composes = false
         /// Two buffers of an effect that change places.
         var swaps: (String, String)?
+        /// Draws, rather than handing one picture to another.
+        var isDrawn: Bool { copies == nil && swaps == nil }
         var readsMirror: Bool { textures.values.contains { if case .buffer("_rt_Reflection") = $0 { true } else { false } } }
     }
     private struct Buffer {
@@ -400,9 +402,12 @@ final class SceneEngine {
         isScripted = Self.isScripted(objects + [general])
         self.quality = quality
         // Decided before any setting of the wallpaper is known, so what the file itself says counts.
-        isDeep = quality.processing == .ultra && ["bloom", "hdr"].allSatisfy { key in
-            (((general[key] as? [String: Any])?["value"] ?? general[key]) as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? (key == "bloom" && general[key] == nil)
+        func isSet(_ key: String) -> Bool {
+            let value: Any? = (general[key] as? [String: Any])?["value"] ?? general[key]
+            guard let number = value as? NSNumber else { return key == "bloom" && general[key] == nil }
+            return CFGetTypeID(number) == CFBooleanGetTypeID() && number.boolValue
         }
+        isDeep = quality.processing == .ultra && isSet("bloom") && isSet("hdr")
         func setting(_ key: String, _ fallback: [Double]) -> SceneEngineValue { SceneEngineValue(general[key], user: properties, fallback: fallback) }
         let projection = general["orthogonalprojection"] as? [String: Any]
         isPerspective = projection == nil
@@ -698,9 +703,19 @@ final class SceneEngine {
 
     private func load(_ objects: [[String: Any]]) throws {
         // Hidden layers whose picture another layer shows.
-        let borrowed = Set(objects.flatMap { ($0["effects"] as? [[String: Any]] ?? []).flatMap { $0["passes"] as? [[String: Any]] ?? [] } }
-            .flatMap { $0["textures"] as? [Any] ?? [] }.compactMap { ($0 as? String).flatMap(Self.referencedLayer) })
-            .union(objects.flatMap { ($0["dependencies"] as? [[String: Any]] ?? []).filter { Link.Kind(rawValue: $0["type"] as? String ?? "") != nil }.compactMap { $0["id"] as? Int } })
+        var borrowed: Set<Int> = []
+        for object in objects {
+            for effect in object["effects"] as? [[String: Any]] ?? [] {
+                for pass in effect["passes"] as? [[String: Any]] ?? [] {
+                    for texture in pass["textures"] as? [Any] ?? [] {
+                        if let name = texture as? String, let id = Self.referencedLayer(name) { borrowed.insert(id) }
+                    }
+                }
+            }
+            for link in object["dependencies"] as? [[String: Any]] ?? [] where Link.Kind(rawValue: link["type"] as? String ?? "") != nil {
+                if let id = link["id"] as? Int { borrowed.insert(id) }
+            }
+        }
         for object in objects {
             guard let id = object["id"] as? Int else { continue }
             func value(_ key: String, _ fallback: [Double]) -> SceneEngineValue { SceneEngineValue(object[key], user: user, fallback: fallback) }
@@ -1076,7 +1091,7 @@ final class SceneEngine {
             }
             if let layer = layersByID[id], let rig = layer.puppet?.rig ?? layer.modelRig {
                 func three(_ key: String) -> SIMD3<Double> {
-                    let numbers = (command[key] as? [Any] ?? []).map { SceneEngineValue.number($0) ?? 0 } + [0, 0, 0]
+                    let numbers: [Double] = (command[key] as? [Any] ?? []).map { SceneEngineValue.number($0) ?? 0 } + [0, 0, 0]
                     return SIMD3(numbers[0], numbers[1], numbers[2])
                 }
                 if command["action"] as? String == "push" { rig.push(command["bone"], move: three("move"), turn: three("turn")) }
@@ -2156,9 +2171,12 @@ final class SceneEngine {
         guard let given = parallaxSettings else { return }
         parallax = isOn("cameraparallax", given.isOn) ? setting("cameraparallaxamount", given.amount)[0] : nil
         let pointer = simd_clamp(frame.pointer ?? SIMD2(0.5, 0.5), .zero, .one) - 0.5
-        let target = pointer * setting("cameraparallaxmouseinfluence", given.influence)[0] + (isPerspective ? .zero : SIMD2(cameraShift.x, -cameraShift.y) / canvas)
+        let influence: Double = setting("cameraparallaxmouseinfluence", given.influence)[0]
+        let shift: SIMD2<Double> = isPerspective ? .zero : SIMD2(cameraShift.x, -cameraShift.y) / canvas
+        let target = pointer * influence + shift
         let delay = setting("cameraparallaxdelay", given.delay)[0]
-        parallaxPosition += (target - parallaxPosition) * (delay > 0 ? min(1, max(0, (1 - delay / 3) * 10 * frame.delta)) : 1)
+        let part: Double = delay > 0 ? min(1, max(0, (1 - delay / 3) * 10 * frame.delta)) : 1
+        parallaxPosition += (target - parallaxPosition) * part
     }
 
     /// Points the camera and says how bright the picture is while one flight changes to the next.
@@ -2335,9 +2353,10 @@ final class SceneEngine {
             guard shown, !isMirroring, context.alpha > 0 else { return }
             // Of several effects only the last one paints it.
             guard let effect = layer.effects.last, active.contains(where: { $0.key == effect.key }) else { return }
-            let corners = layer.effects.first?.passes.first { $0.copies == nil && $0.swaps == nil }.map { corners(of: $0, size) } ?? nil
-            let main = effect.passes.lastIndex { $0.copies == nil && $0.swaps == nil }
-            for (index, var pass) in effect.passes.enumerated() where pass.target == nil && pass.copies == nil && pass.swaps == nil {
+            let first = layer.effects.first?.passes.first(where: \.isDrawn)
+            let corners = first.flatMap { corners(of: $0, size) }
+            let main = effect.passes.lastIndex(where: \.isDrawn)
+            for (index, var pass) in effect.passes.enumerated() where pass.target == nil && pass.isDrawn {
                 if index == main { pass.blending = "additive" }
                 attach(scene)
                 if let corners { quad(corners) } else { quad(center: center, size: size) }
@@ -2630,7 +2649,8 @@ final class SceneEngine {
         // As a strip: the first two corners share a side with the last ones.
         return [1, 2, 0, 3].flatMap { index -> [Float] in
             let point = points[index]
-            return [point.x * size.x - size.x / 2, (1 - point.y) * size.y - size.y / 2, 0, point.x, point.y].map(Float.init)
+            let x = point.x * size.x - size.x / 2, y = (1 - point.y) * size.y - size.y / 2
+            return [Float(x), Float(y), 0, Float(point.x), Float(point.y)]
         }
     }
 
@@ -2758,11 +2778,12 @@ final class SceneEngine {
             for particle in particles where particle.alpha > 0 && particle.size > 0 {
                 let position = particle.position, frame = Float(part.system.frame(of: particle))
                 for (u, v) in [(0, 0), (1, 0), (1, 1), (0, 1)] as [(Float, Float)] {
-                    vertices += [Float(position.x), Float(position.y), Float(position.z),
-                                 u, v, Float(particle.rotation.z), Float(particle.size),
-                                 Float(particle.color.x), Float(particle.color.y), Float(particle.color.z), Float(min(1, particle.alpha)),
-                                 Float(particle.velocity.x), Float(particle.velocity.y), Float(particle.velocity.z), frame,
-                                 Float(particle.rotation.x), Float(particle.rotation.y)]
+                    vertices += position.floats
+                    vertices += [u, v, Float(particle.rotation.z), Float(particle.size)]
+                    vertices += particle.color.floats
+                    vertices.append(Float(min(1, particle.alpha)))
+                    vertices += particle.velocity.floats
+                    vertices += [frame, Float(particle.rotation.x), Float(particle.rotation.y)]
                 }
             }
             let count = vertices.count / 17 / 4
@@ -2914,7 +2935,10 @@ final class SceneEngine {
         glBindBuffer(GLenum(GL_ELEMENT_ARRAY_BUFFER), indexBuffer)
         guard indexCapacity < count else { return }
         indexCapacity = max(256, count * 2)
-        let indices = (0..<UInt32(indexCapacity)).flatMap { [$0 * 4, $0 * 4 + 1, $0 * 4 + 2, $0 * 4, $0 * 4 + 2, $0 * 4 + 3] }
+        let indices = (0..<UInt32(indexCapacity)).flatMap { index -> [UInt32] in
+            let first = index * 4
+            return [first, first + 1, first + 2, first, first + 2, first + 3]
+        }
         indices.withUnsafeBytes { glBufferData(GLenum(GL_ELEMENT_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
     }
 
@@ -3151,9 +3175,7 @@ final class SceneEngine {
 
     private static func floats(_ vector: SIMD3<Double>) -> [Float] { [Float(vector.x), Float(vector.y), Float(vector.z)] }
 
-    private static func floats(_ matrix: double4x4) -> [Float] {
-        [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3].flatMap { [Float($0.x), Float($0.y), Float($0.z), Float($0.w)] }
-    }
+    private static func floats(_ matrix: double4x4) -> [Float] { matrix.floats }
 
     private func builtin(_ name: String, _ context: Context, _ resolutions: [Int: [Float]], _ sheet: (translation: [Float], rotation: [Float])?) -> [Float]? {
         switch name {
@@ -3187,11 +3209,12 @@ final class SceneEngine {
         case "g_Frametime": return [Float(frame.delta)]
         case "g_Daytime":
             let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
-            return [Float((parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0)) / 86_400]
+            let hours = parts.hour ?? 0, minutes = parts.minute ?? 0, seconds = parts.second ?? 0
+            return [Float(hours * 3600 + minutes * 60 + seconds) / 86_400]
         case "g_TexelSize": return [Float(context.texel.x), Float(context.texel.y)]
         case "g_TexelSizeHalf": return [Float(context.texel.x / 2), Float(context.texel.y / 2)]
-        case "g_Color4": return [context.color.x * context.brightness, context.color.y * context.brightness, context.color.z * context.brightness, context.alpha].map(Float.init)
-        case "g_Color": return [context.color.x * context.brightness, context.color.y * context.brightness, context.color.z * context.brightness].map(Float.init)
+        case "g_Color4": return (context.color * context.brightness).floats + [Float(context.alpha)]
+        case "g_Color": return (context.color * context.brightness).floats
         case "g_Alpha", "g_UserAlpha": return [Float(context.alpha)]
         case "g_Texture0Translation": return sheet?.translation ?? [0, 0]
         case "g_Texture0Rotation": return sheet?.rotation ?? [1, 0, 0, 1]
@@ -3226,7 +3249,7 @@ final class SceneEngine {
         case "g_BloomBlendParams":
             guard let bloomSettings, let deepBloom else { return nil }
             let threshold = setting("bloomhdrthreshold", bloomSettings.threshold)[0], knee = threshold * setting("bloomhdrfeather", deepBloom.feather)[0]
-            return [threshold, threshold - knee, 2 * knee, 0.25 / (knee + 0.00001)].map(Float.init)
+            return SIMD4<Double>(threshold, threshold - knee, 2 * knee, 0.25 / (knee + 0.00001)).floats
         case "g_DepthLinearizeParamsPerspective" where !isPerspective:
             // A flat scene is taken as if a camera looked at it.
             let far = max(15_000, 1000 + canvas.y / 2 / tan(setting("perspectiveoverridefov", closeAngle)[0] * .pi / 360)), near = 5.0

@@ -1271,7 +1271,9 @@ final class ImageWallpaperView: NSView, DisplayModeUpdatableContent, AdjustableW
         layer.contents = image
         layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
         guard !placement.isNeutral(for: displayMode), image.size.width > 0, image.size.height > 0 else { return }
-        let pixels = image.representations.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }.max { $0.width < $1.width }.flatMap { $0.width > 0 ? $0 : nil } ?? image.size
+        let sizes = image.representations.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
+        let largest = sizes.max { $0.width < $1.width } ?? .zero
+        let pixels = largest.width > 0 ? largest : image.size
         let frame = WallpaperContentLayout.scaledContentFrame(for: pixels, in: bounds, displayMode: displayMode, placement: placement, pixelScale: layer.contentsScale)
         layer.contentsGravity = .resize
         layer.contentsRect = CGRect(

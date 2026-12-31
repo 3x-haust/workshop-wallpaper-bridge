@@ -1,7 +1,7 @@
 import AppKit
 import Metal
 import QuartzCore
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 /// A window over two wallpapers that shows the passage from one to the other while both keep playing beneath it.
 /// It films only this app's own windows, which needs no permission.

@@ -189,7 +189,8 @@ private struct PlaylistDay: View {
             }
             TimelineView(.everyMinute) { context in
                 let time = Calendar.current.dateComponents([.hour, .minute], from: context.date)
-                let place = Double((time.hour ?? 0) * 60 + (time.minute ?? 0)) / 1440
+                let hour = time.hour ?? 0, minute = time.minute ?? 0
+                let place = Double(hour * 60 + minute) / 1440
                 GeometryReader { geometry in
                     Rectangle().fill(BrowserPalette.accent).frame(height: 2).frame(maxHeight: .infinity)
                     Circle().fill(BrowserPalette.accent).frame(width: 7, height: 7).offset(x: geometry.size.width * place - 3.5)
