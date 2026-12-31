@@ -177,7 +177,7 @@ Choose **Play & Interact** to play scene/web content with mouse and keyboard inp
 ### How scene playback works
 
 - System-audio permission is checked before capture starts. When access is missing, **Allow access…** appears in Settings; already-granted access hides it. Permission changes are picked up automatically, and playback does not repeatedly request access.
-- With **Prefer live scenes** on, the built-in engine draws the scene live on the graphics card at 30 frames per second: image layers, models, lights, effects, particles, text, video textures, bloom, sounds and scripts. It was written for this project from the file formats and runs the shaders of the scene and of your own `assets` folder; no Wallpaper Engine code or asset is included.
+- With **Prefer live scenes** on, the built-in engine draws the scene live on the graphics card at 30 frames per second: image layers, models, lights, effects, particles, text, video textures, bloom, sounds and scripts. Its behavior is matched to Wallpaper Engine; its code was written for this project, and it runs the shaders of the scene and of your own `assets` folder; no Wallpaper Engine code or asset is included.
 - A sound layer with several files plays another one each time, once, in a loop or with random pauses, as its author chose.
 - Changing a wallpaper's properties, speed, alignment or colors takes effect at once. Only a few properties, such as those that choose a texture, load the scene again.
 - The lock screen and the system wallpaper can only play films. While one of them is turned on, the built-in engine records a 20-second loop of the scene, without live text such as clocks.

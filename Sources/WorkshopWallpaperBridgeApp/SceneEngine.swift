@@ -63,7 +63,7 @@ struct SceneEngineFrame: @unchecked Sendable {
     }
 }
 
-/// Draws a scene package live. Written from the published file formats and the shaders' own inputs.
+/// Draws a scene package live.
 /// An instance belongs to one queue, on which its OpenGL context is used.
 final class SceneEngine {
     struct Sound {
