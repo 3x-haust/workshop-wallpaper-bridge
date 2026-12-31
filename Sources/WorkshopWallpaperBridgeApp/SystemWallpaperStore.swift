@@ -6,10 +6,15 @@ import Foundation
 /// Pure dictionary work: reading, writing and restarting WallpaperAgent live elsewhere.
 enum SystemWallpaperStore {
     static let providerID = "dev.3xhaust.WorkshopWallpaperBridge.wallpaper"
+    static let pictureProviderID = "com.apple.wallpaper.choice.image"
 
     struct Choice: Equatable {
         let choiceID: String
         let resourceURL: URL
+
+        /// A still in the app's own folder instead of a film for the extension.
+        static func picture(_ url: URL) -> Choice { Choice(choiceID: url.lastPathComponent, resourceURL: url) }
+        var isPicture: Bool { UUID(uuidString: choiceID) == nil }
     }
 
     enum StoreError: LocalizedError, Equatable {
@@ -65,7 +70,7 @@ enum SystemWallpaperStore {
         return root
     }
 
-    /// Which displays' desktops this app's extension currently provides (display ID → choice ID).
+    /// Which displays' desktops this app currently provides, as film or picture (display ID → choice ID).
     static func providedDisplays(in root: [String: Any]) -> [String: String] {
         var result: [String: String] = [:]
         for (displayID, value) in root["Displays"] as? [String: Any] ?? [:] {
@@ -91,7 +96,19 @@ enum SystemWallpaperStore {
     }
 
     static func content(for choice: Choice) -> [String: Any] {
-        [
+        if choice.isPicture {
+            let configuration: [String: Any] = ["type": "imageFile", "url": ["relative": choice.resourceURL.absoluteString]]
+            return [
+                "Choices": [[
+                    "Configuration": (try? PropertyListSerialization.data(fromPropertyList: configuration, format: .binary, options: 0)) ?? Data(),
+                    "Files": [Any](),
+                    "Provider": pictureProviderID
+                ]],
+                "EncodedOptionValues": pictureOptionValues,
+                "Shuffle": "$null"
+            ]
+        }
+        return [
             "Choices": [[
                 "Configuration": Data(choice.choiceID.utf8),
                 "Files": [["relative": choice.resourceURL.absoluteString]],
@@ -106,10 +123,17 @@ enum SystemWallpaperStore {
         guard let desktop = container["Desktop"] as? [String: Any],
               let content = desktop["Content"] as? [String: Any],
               let choices = content["Choices"] as? [[String: Any]],
-              let choice = choices.first,
-              choice["Provider"] as? String == providerID else {
+              let choice = choices.first else {
             return nil
         }
+        if choice["Provider"] as? String == pictureProviderID {
+            guard let data = choice["Configuration"] as? Data,
+                  let configuration = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  let address = (configuration["url"] as? [String: Any])?["relative"] as? String, let url = URL(string: address),
+                  url.deletingLastPathComponent().path.hasSuffix("/WorkshopWallpaperBridge/\(DesktopPicture.folderName)") else { return nil }
+            return url.lastPathComponent
+        }
+        guard choice["Provider"] as? String == providerID else { return nil }
         if let data = choice["Configuration"] as? Data, let value = String(data: data, encoding: .utf8) {
             return UUID(uuidString: value)?.uuidString
         }
@@ -223,6 +247,12 @@ enum SystemWallpaperStore {
     private static func hasIdleContent(_ container: [String: Any]) -> Bool {
         ((container["Idle"] as? [String: Any])?["Content"]) is [String: Any]
     }
+
+    /// Fills the display, cutting off what does not fit.
+    private static let pictureOptionValues: Data = {
+        let values: [String: Any] = ["values": ["placement": ["picker": ["_0": ["id": "Crop"]]]]]
+        return (try? PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)) ?? Data()
+    }()
 
     /// Option payload macOS stores for an extension-provided video choice (from Driftwood).
     private static let videoOptionValues = Data(base64Encoded: """

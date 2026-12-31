@@ -213,4 +213,25 @@ final class VideoPlaybackPreparationTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
         return url
     }
+
+    func testOnlyOrdinaryVideosAreMarkedAsMadeForAnSRGBDisplay() throws {
+        func description(_ extensions: [CFString: Any], height: Int32 = 1080) throws -> CMFormatDescription {
+            var result: CMFormatDescription?
+            CMVideoFormatDescriptionCreate(allocator: nil, codecType: kCMVideoCodecType_H264, width: 1920, height: height,
+                                           extensions: extensions as CFDictionary, formatDescriptionOut: &result)
+            return try XCTUnwrap(result)
+        }
+        func colors(_ description: CMFormatDescription?) -> [String?] {
+            [kCMFormatDescriptionExtension_TransferFunction, kCMFormatDescriptionExtension_ColorPrimaries, kCMFormatDescriptionExtension_YCbCrMatrix].map {
+                description.flatMap { CMFormatDescriptionGetExtensions($0) as? [CFString: Any] }?[$0] as? String
+            }
+        }
+        let sRGB = kCMFormatDescriptionTransferFunction_sRGB as String, hd = kCMFormatDescriptionColorPrimaries_ITU_R_709_2 as String
+        XCTAssertEqual(colors(VideoWallpaperColors.corrected(try description([:]))), [sRGB, hd, hd])
+        XCTAssertEqual(colors(VideoWallpaperColors.corrected(try description([:], height: 480))), [sRGB, hd, kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 as String])
+        let tagged = try description([kCMFormatDescriptionExtension_TransferFunction: kCMFormatDescriptionTransferFunction_ITU_R_709_2,
+                                      kCMFormatDescriptionExtension_ColorPrimaries: kCMFormatDescriptionColorPrimaries_P3_D65])
+        XCTAssertEqual(colors(VideoWallpaperColors.corrected(tagged)), [sRGB, kCMFormatDescriptionColorPrimaries_P3_D65 as String, hd])
+        XCTAssertNil(VideoWallpaperColors.corrected(try description([kCMFormatDescriptionExtension_TransferFunction: kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ])))
+    }
 }

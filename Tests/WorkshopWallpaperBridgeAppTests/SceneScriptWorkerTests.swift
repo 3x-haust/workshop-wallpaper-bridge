@@ -27,6 +27,47 @@ final class SceneScriptWorkerTests: XCTestCase {
         let again = try send(runtime, ["frame":["time":2.5,"media":next]])
         XCTAssertEqual((again["objects"] as? [[String:Any]])?.first(where: { $0["id"] as? String == "7/effect/1/multiply" })?["values"] as? [String:Double], ["value":0.5])
     }
+    func testScriptsHearNamedFramesOnceEachTimeTheAnimationPassesThem() throws {
+        let runtime = try SceneScriptWorkerRuntime()
+        var config = configuration("let heard=[]; export function animationEvent(e) { heard.push(e.name+e.frame); } export function update() { return heard.join(' '); }")
+        var layers = try XCTUnwrap(config["layers"] as? [[String: Any]])
+        layers[0]["animations"] = [["name": "blink", "frames": 10, "duration": 1, "mode": "loop", "events": [["frame": 0, "name": "a"], ["frame": 5, "name": "b"]]]]
+        config["layers"] = layers
+        _ = try send(runtime, ["configure": config, "frame": ["time": 0]])
+        func heard(_ time: Double) throws -> String? { try values(send(runtime, ["frame": ["time": time]]))["text"] as? String }
+        XCTAssertEqual(try heard(0.1), "a0")
+        XCTAssertEqual(try heard(0.6), "a0 b5")
+        XCTAssertEqual(try heard(1.1), "a0 b5 a0")
+        XCTAssertEqual(try heard(1.55), "a0 b5 a0 b5")
+    }
+
+    func testScriptsKnowWhichSoundsAreSilent() throws {
+        let runtime = try SceneScriptWorkerRuntime()
+        var config = configuration("let sound; export function init(v) { sound=thisScene.getLayer('Bell'); return String(sound.isPlaying()); } export function update() { const was=sound.isPlaying(); if(engine.runtime<1)sound.play(); return was+' '+sound.isPlaying(); }")
+        var layers = try XCTUnwrap(config["layers"] as? [[String: Any]])
+        layers.append(["id": 90, "name": "Bell", "kind": "sound", "size": [1, 1], "values": ["sound": ["bell.mp3"]], "scripts": [] as [Any]])
+        config["layers"] = layers
+        XCTAssertEqual(try values(send(runtime, ["configure": config, "frame": ["time": 0, "silentSounds": [90]]]))["text"] as? String, "false")
+        XCTAssertEqual(try values(send(runtime, ["frame": ["time": 0.5]]))["text"] as? String, "false true")
+        XCTAssertEqual(try values(send(runtime, ["frame": ["time": 2, "silentSounds": [90]]]))["text"] as? String, "false false")
+    }
+
+    func testCopiesOfAFamilyStandTogetherBehindIt() throws {
+        let runtime = try SceneScriptWorkerRuntime()
+        var config = configuration("""
+        export function init() { thisScene.duplicateLayer(thisScene.getLayer('R')); }
+        export function update() { return thisScene.enumerateLayers().map(l => l.name).join(' '); }
+        """)
+        let clock = try XCTUnwrap((config["layers"] as? [[String: Any]])?.first)
+        func group(_ id: Int, _ name: String, _ parent: Int? = nil) -> [String: Any] {
+            let own: [String: Any] = ["id": id, "name": name].merging(parent.map { ["parent": $0] } ?? [:]) { $1 }
+            return own.merging(["kind": "group", "size": [1, 1], "values": ["origin": [0, 0, 0]], "config": own, "source": own, "scripts": [] as [Any]]) { $1 }
+        }
+        config["layers"] = [group(1, "R"), group(2, "R1", 1), group(3, "between"), group(4, "R11", 2), group(5, "R2", 1), group(6, "last"), clock]
+        _ = try send(runtime, ["configure": config, "frame": ["time": 0]])
+        XCTAssertEqual(try values(send(runtime, ["frame": ["time": 0.5]]))["text"] as? String, "R R1 between R11 R2 R R1 R11 R2 last Clock")
+    }
+
     func testMediaEventsUpdateTitleTimelineAndPlaybackWithoutRepeatingMetadata() throws {
         let runtime = try SceneScriptWorkerRuntime()
         let config = configuration("""
@@ -148,7 +189,7 @@ final class SceneScriptWorkerTests: XCTestCase {
 
     func testUnsupportedAPIFailsWithDiagnosticAndKeepsLastGoodValue() throws {
         let runtime = try SceneScriptWorkerRuntime()
-        _ = try send(runtime, ["configure":configuration("export function update(value) { return thisScene.createLayer({}); }")])
+        _ = try send(runtime, ["configure":configuration("export function update(value) { return thisScene.openWindow(); }")])
         let response = try send(runtime, [:])
         XCTAssertTrue(values(response).isEmpty)
         XCTAssertEqual((response["errors"] as? [Any])?.count, 1)

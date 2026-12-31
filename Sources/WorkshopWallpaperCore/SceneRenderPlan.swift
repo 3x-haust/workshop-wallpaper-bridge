@@ -500,7 +500,7 @@ public struct SceneRenderPlanBuilder: Sendable {
 
     /// Eligibility for preparation; an external render still has to succeed before playback.
     public func canPrepare(url: URL) -> Bool {
-        if canBuild(url: url) { return true }
+        if canBuild(url: url) || Self.hasDrawableObject(url: url) { return true }
         guard let layout = try? buildLayout(url: url), layout.omittedLayerCount == 0,
               layout.layers.count <= maximumDecodedLayerCount,
               let package = try? ScenePackageReader().read(url: url) else { return false }
@@ -509,6 +509,24 @@ public struct SceneRenderPlanBuilder: Sendable {
         return images.allSatisfy { layer in
             guard let data = package.data(forPath: layer.texturePath) else { return false }
             return (try? SceneTextureDecoder().isEngineVideoTexture(data: data)) == true
+        }
+    }
+
+    /// The built-in engine draws pictures, models, particles and text; a scene needs at least one whose file is there.
+    private static func hasDrawableObject(url: URL) -> Bool {
+        guard let package = try? ScenePackageReader().read(url: url), let scene = try? sceneJSON(in: package),
+              let objects = scene["objects"] as? [[String: Any]], objects.count <= 1024 else { return false }
+        func json(_ path: String) -> [String: Any]? {
+            package.data(forPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        }
+        return objects.contains { object in
+            if let path = object["model"] as? String { return package.data(forPath: path) != nil }
+            if let path = object["particle"] as? String { return json(path)?["emitter"] is [Any] }
+            guard let path = object["image"] as? String, let material = json(path)?["material"] as? String,
+                  let pass = (json(material)?["passes"] as? [[String: Any]])?.first,
+                  let texture = (pass["textures"] as? [Any])?.first as? String,
+                  let data = package.data(forPath: "materials/" + texture + ".tex") else { return false }
+            return (try? SceneTextureDecoder().graphicsTexture(data: data)) != nil || (try? SceneTextureDecoder().isEngineVideoTexture(data: data)) == true
         }
     }
 

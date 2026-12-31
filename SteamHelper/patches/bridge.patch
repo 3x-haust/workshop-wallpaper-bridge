@@ -833,7 +833,7 @@
 +
 +            authentication.Token.ThrowIfCancellationRequested();
 +            if (!bAborted) steamUser.LogOn(logonDetails);
-@@ -552,15 +483,16 @@
+@@ -552,15 +483,23 @@
 -            bDidDisconnect = true;
 -
 -            DebugLog.WriteLine(nameof(Steam3Session), $"Disconnected: bIsConnectionRecovery = {bIsConnectionRecovery}, UserInitiated = {disconnected.UserInitiated}, bExpectingDisconnectRemote = {bExpectingDisconnectRemote}");
@@ -864,8 +864,15 @@
 +            if (bAborted || authentication.Token.IsCancellationRequested) return;
 +            if (loggedOn.Result != EResult.OK)
 +            {
-+                BridgeContext.AuthenticationError = new HelperFailure("authenticationFailed");
-@@ -568,102 +500,2 @@
++                // Only a refused sign-in needs a new one; a busy Steam or too many tries pass by themselves.
++                BridgeContext.AuthenticationError = new HelperFailure(loggedOn.Result switch
++                {
++                    EResult.RateLimitExceeded or EResult.AccountLoginDeniedThrottle => "rateLimited",
++                    EResult.InvalidPassword or EResult.InvalidSignature or EResult.AccessDenied or EResult.Expired or EResult.Revoked
++                        or EResult.AccountNotFound or EResult.AccountDisabled or EResult.Banned => "authenticationFailed",
++                    _ => "disconnected",
++                });
+@@ -568,102 +507,2 @@
 -            }
 -            else if (!bAborted)
 -            {
@@ -970,7 +977,7 @@
 -            Console.WriteLine(" Done!");
 +                return;
 +            }
-@@ -703,14 +535,4 @@
+@@ -703,14 +542,4 @@
 -        private static void DisplayQrCode(string challengeUrl)
 -        {
 -            // Encode the link as a QR code

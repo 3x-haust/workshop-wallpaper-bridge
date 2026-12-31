@@ -152,12 +152,13 @@ struct LockScreenAnimationController: LockScreenAnimationManaging {
         }
         // Scenes don't have a directly playable video entrypoint, but once a
         // scene has been played at least once it has a cached looping mp4
-        // rendered from it (see `SceneVideoCache`). Reuse that cache so the
+        // rendered from it (see `SceneVideoCache`), or a short film the built-in
+        // engine records while this feature is on. Reuse that cache so the
         // lock screen animates the same video the desktop wallpaper plays,
         // instead of only ever showing the scene's static preview image.
         if asset.kind == .scene {
             let sourceURL = URL(filePath: entrypoint)
-            return SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: sourceURL)?.path
+            return SceneVideoCache.playableVideoURL(assetID: asset.id, propertySuffix: WallpaperPropertyOverrides.cacheSuffix(of: asset), sourceURL: sourceURL)?.path
         }
         return nil
     }

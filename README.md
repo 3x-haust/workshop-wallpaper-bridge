@@ -48,7 +48,7 @@ Download the latest `WorkshopWallpaperBridge-macOS-arm64.dmg` from [Releases](ht
 
 The current public build is ad-hoc signed rather than Apple-notarized because the project does not have a paid Apple Developer account. macOS may otherwise report the downloaded app as damaged. Only remove quarantine from a DMG downloaded from this repository's official [Releases](https://github.com/3x-haust/workshop-wallpaper-bridge/releases) page.
 
-The app checks GitHub Releases for updates automatically when **Auto-check Updates** is enabled. Use **Check Updates** from the settings window, or **Check for Updates** from the menu bar menu, to check manually. When a newer release exists, **Download Update** downloads the latest DMG.
+The app checks GitHub Releases for updates automatically when **Auto-check Updates** is enabled. Use **Check Updates** under **Settings > About** to check manually. When a newer release exists, **Download Update** downloads the latest DMG.
 
 ## Use It
 
@@ -61,10 +61,10 @@ For locally copied Wallpaper Engine projects:
    ```
 
 2. Copy the `431960` folder to your Mac.
-3. Open **Workshop Wallpaper Bridge Settings** from the menu bar icon.
-4. Open **My Wallpapers → Import Local Files**, click **Browse**, choose the copied `431960` folder, then click **Scan**.
+3. Choose **Change wallpaper** from the menu bar icon.
+4. Open **Installed → Import Local Files**, click **Browse**, choose the copied `431960` folder, then click **Scan**.
 5. Select a supported item and click **Import Selected**.
-6. Select the imported wallpaper in **My Wallpapers** to apply it. **Play on Desktop** remains available in its details.
+6. Select the imported wallpaper in **Installed** to apply it. **Play on Desktop** remains available in its details.
 
 - The scan list sorts by **Date Added** newest first by default (folder Date Added, falling back to modification date).
 - Switch the sort to **Name** for an alphabetical list.
@@ -80,39 +80,44 @@ Display modes:
 
 ### Multiple displays
 
-- Choose a display in **Display** before selecting a wallpaper or using **Play on Desktop**. **Stop selected** stops only the selected displays. The same selection and display-mode controls are available in **Settings** and the menu bar. **Identify** briefly shows each screen's number and name; the picker also shows pixel dimensions, scale, and the primary screen.
+- Choose a display in **Display** before selecting a wallpaper or using **Play on Desktop**. **Identify** briefly shows each screen's number and name; the picker also shows pixel dimensions, scale, and the primary screen.
 - Choose **All connected displays** to apply the same wallpaper to every connected screen. Each screen has its own player; this is not frame-synchronized cloning or a stretched multi-screen canvas.
 - Fit/Fill/Stretch is remembered per display, even before assigning its first wallpaper. Selecting a display only reads its settings; **Mixed** means the selected screens use different modes. Choosing a mode explicitly applies it to the selected screens. Playing a new wallpaper preserves each screen's mode. Rendered scene videos remain aspect-fill.
 - Assignments use macOS display UUIDs, not screen numbers, positions, or names. Layout, primary-display and scale changes keep existing players. Disconnecting releases that screen's resources but retains its assignment; reconnecting and restarting the app restore it. Stopped screens stay stopped. An unknown display is left unassigned, rather than borrowing another screen's wallpaper. If a dock/adapter changes the UUID, select that display and assign it again.
-- Auto-pause is evaluated separately for each screen. Sleep temporarily pauses playback without changing saved assignments. Audio and interaction toggles remain global.
+- The same window splits one display or groups several. A group continues one picture across its displays or repeats it on each of them, and one wallpaper can be stretched over or cloned to every display. **Cancel** brings back the previous arrangement and wallpapers.
+- **Settings > Performance > Playback** says what wallpapers do while another app is active, maximized, full screen or playing sound, and while displays sleep: keep running, mute, pause that display, pause all or stop. By default they pause behind maximized and full-screen windows and stop while displays sleep. Saved assignments do not change.
+- **Application rules** do the same for single apps, and can also load a wallpaper, playlist or profile while the app runs; what was shown before comes back afterwards.
+- Noticing the sound of other apps needs the macOS permission to record screen and system audio. Nothing is stored. While a web wallpaper itself plays sound, other apps cannot be told apart, so the rule rests.
 - Applying to multiple screens prepares every replacement before changing existing players; a failed preparation leaves the prior wallpapers and settings intact.
-- **Stop Playback** in the menu bar stops all assigned displays, including disconnected ones. **Set Still Wallpaper** and the screen saver remain system-wide features, separate from these desktop playback assignments. The screen saver follows the last wallpaper played manually or advanced by rotation and restores that choice after restart.
+- **Pause** and **Mute** in the menu bar act on every display; a hotkey can also stop them all to free memory. **Set Still Wallpaper** and the screen saver remain system-wide features, separate from these desktop playback assignments. The screen saver follows the last wallpaper played manually or advanced by rotation and restores that choice after restart.
 
 Playback notes:
 
-- Playback runs continuously by default to avoid Dock and Space transition flicker.
-- **Auto-pause behind apps** is optional.
-- **Play as the system wallpaper** (macOS 26 or later) hands video wallpapers, and scenes whose video is ready, to macOS: a bundled wallpaper extension plays them for WallpaperAgent, so they keep moving while you drag a desktop widget, edit widgets or reveal the desktop (macOS hides app windows then, which made the old wallpaper show). The app stops its own window on those displays; web and live scenes keep using it. Turning it off gives each desktop back the wallpaper it had before, unless you changed it in System Settings since. This relies on a private macOS interface, so a macOS update can break it; the app then keeps drawing the wallpaper itself.
-- **Hide desktop icons and widgets** raises the playing wallpaper over Finder's desktop icons and desktop widgets, similar to Wallpaper Engine's desktop icon opacity on Windows. It only changes the app's own window level, so turning it off, stopping the wallpaper or quitting the app shows them again; nothing in Finder or System Settings is changed. Hidden items still receive clicks. On displays played as the system wallpaper, the app also draws its own window on top while this is on, which uses more power (and plays audio if **Play wallpaper audio** is on).
-- **Play wallpaper audio** is off by default (matching prior versions' silent playback). Turn it on and use the volume slider to hear video-wallpaper audio and, for scene wallpapers, the cached scene video's baked-in background music/ambience.
-- Auto-pause and audio settings apply immediately. If playback auto-pauses because the wallpaper is covered by another app, its audio pauses too.
-- **Prefer live scenes** runs supported scene scripts when the whole composition fits the native renderer. Eligible media scenes combine a rendered background with live music information; other complex scenes keep video playback. [Live playback, interaction and audio setup](docs/scenescript-compatibility.md#running-it).
+- **Quality** sets frame rate, anti-aliasing (up to x4), post-processing, textures, shadows and their softness, ambient occlusion, volumetric light and reflections of live scenes, one by one or with the Low, Medium, High and Ultra presets.
+- **Hotkeys** in **Settings > General** pause, stop, mute or change wallpapers from anywhere.
+- Changes in Settings take effect with **OK**; **Cancel** drops them.
+- **Play as the system wallpaper** (macOS 26 or later) lets macOS also play the film of a video wallpaper or scene behind the app's window, through a bundled wallpaper extension. macOS hides app windows while you drag a desktop widget, edit widgets or reveal the desktop; the wallpaper keeps moving then. The rest of the time the app's own window plays it with sound, scripts and pointer interaction. Drawing twice uses a little more power, and macOS then matches the menu bar (a pale band at the top with bright wallpapers) and the tint of windows to the wallpaper. Turning it off gives each desktop back the wallpaper it had before, unless you changed it in System Settings since. This relies on a private macOS interface, so a macOS update can break it; the app keeps drawing either way.
+- **Hide desktop icons and widgets** raises the playing wallpaper over Finder's desktop icons and desktop widgets, similar to Wallpaper Engine's desktop icon opacity on Windows. It only changes the app's own window level, so turning it off, stopping the wallpaper or quitting the app shows them again; nothing in Finder or System Settings is changed. Hidden items still receive clicks.
+- **Play wallpaper audio** is off by default (matching prior versions' silent playback). Turn it on and use the volume slider to hear video-wallpaper audio and the background music or ambience of scenes.
+- A paused wallpaper is silent too.
+- **Prefer live scenes** draws scenes live with the built-in engine, including their scripts, effects and particles. Turning it off plays a rendered video instead. [Live playback, interaction and audio setup](docs/scenescript-compatibility.md#running-it).
 - Closing the settings window does not stop playback.
 - **Open at Login** restores the last played wallpaper after login.
-- **Play on Desktop** does not change the macOS desktop picture, so the translucent menu bar keeps using your current system wallpaper tint.
+- macOS takes the colors of Stage Manager and windows, and the look of the menu bar, from its own desktop picture. On macOS 26 or later the app therefore puts a still of the playing wallpaper there, on every desktop of the display, a little darker behind the menu bar when that part is bright. macOS redraws Stage Manager's colors when you switch desktops. Stopping the wallpaper, quitting the app or turning off **Match the macOS desktop picture** brings the earlier picture back.
 - Use **Set Still Wallpaper** only when you explicitly want to replace the macOS desktop and Lock Screen still image.
 - **Remove** asks for confirmation, then removes the Mac-library copy, its completed Workshop download, and its playback caches together, preferring the Trash. Original folders, source videos, engine assets, and Steam authentication are not removed.
 
-The browser has **Explore**, **My Wallpapers**, and **Settings** in its sidebar. Completed wallpapers are managed in **My Wallpapers**; there is no separate Downloads tab. Explore and the local library use thumbnail grids with a large selected-item preview and details. Smaller windows open details in a sheet. The existing local import, display mode, playback, rotation and removal controls remain available; **Convert Video** and **Set Still Wallpaper** are available from item details and the library's context menu. Settings retains playback, Audio, Scene Engine Assets, Screen Saver, and Language controls. See [the browser design guide](DESIGN.md).
+The browser has **Installed**, **Discover** and **Workshop** tabs, with **Displays** and **Settings** at the top right. Each wallpaper has its own settings beside the grid: the properties its author exposed, playback speed, alignment, flip, image filters and colors. Presets keep all of these, alignment included, and can be shared as JSON text. The filters on the left narrow wallpapers by type, age rating, genre, resolution and favorites. **Free** alignment moves and zooms the picture, and display profiles save what every display shows. A playlist under the grid sets what rotation plays and in which order. Completed wallpapers are managed in **Installed**; there is no separate Downloads tab. Workshop and the local library use thumbnail grids with a large selected-item preview and details. Smaller windows open details in a sheet. The existing local import, display mode, playback, rotation and removal controls remain available; **Convert Video** and **Set Still Wallpaper** are available from item details and the library's context menu. Settings retains playback, Audio, Scene Engine Assets, Screen Saver, and Language controls. See [the browser design guide](DESIGN.md).
 
-Use the **Language** picker in the Settings tab to switch the app's UI text between **System**, **한국어**, **简体中文**, and **English**. The change applies immediately, without restarting the app; only static UI chrome (buttons, section titles, captions) is localized, so status messages generated while the app runs may still appear in English. When Language is set to **System**, Korean and Simplified Chinese macOS preferences use those bundled translations; other system languages fall back to English.
+Use the **Language** picker in the Settings tab to switch the app's UI text between **System**, **한국어**, **简体中文**, and **English**. It changes with **OK**, without restarting the app; only static UI chrome (buttons, section titles, captions) is localized, so status messages generated while the app runs may still appear in English. When Language is set to **System**, Korean and Simplified Chinese macOS preferences use those bundled translations; other system languages fall back to English.
 
 Library rotation:
 
-- Turn on **Rotate Library** to automatically cycle through every playable wallpaper in your Mac library on a timer.
-- **Shuffle** randomizes the order, **Rotate Every** sets the interval (30s, 1m, 5m, 15m, 30m, 1h), and **Next** jumps to the next wallpaper immediately.
-- Rotation is available in both the settings window and the menu bar menu. The on/off state, shuffle, and interval are remembered across launches and resume after login.
-- Rotation targets the displays selected when it starts; choosing a different screen later does not move the playlist. Manual play or **Stop selected** removes only those screens from rotation, leaving other screens rotating. The remaining targets and fixed wallpapers restore independently after restart. Menu-bar **Stop Playback** stops everything. Non-playable items are skipped automatically.
+- Each display has its own playlist under the grid. **Configure** sets when the wallpaper changes, the order and the transition.
+- Transitions other than Fade need macOS 14.4 or later; older versions fade.
+- Playlists can be saved under a name, each with its own hotkey.
+- Playlists, their order and timing are remembered across launches.
+- Playing a wallpaper by hand ends the playlist on that display only. Items that cannot be played are skipped.
 
 Imported files are stored in:
 
@@ -124,12 +129,12 @@ Imported files are stored in:
 
 Steam integration is in development; the packaged login-to-playback flow is not yet verified, and inclusion in the latest public release is not implied.
 
-1. Open **Explore** and use the Steam account control to sign in with a QR code or your Steam account and Steam Guard. Access is limited to what that account is authorized to retrieve for Wallpaper Engine (App ID `431960`).
+1. Open **Workshop** and use the Steam account control to sign in with a QR code or your Steam account and Steam Guard. Access is limited to what that account is authorized to retrieve for Wallpaper Engine (App ID `431960`).
 2. Browse thumbnails, search, and sort by popularity, date or rating. **Filters** includes age rating, type, genre, resolution, and features such as Approved and Audio responsive. Each tag can be included, excluded, or left unrestricted. The default requires Everyone and excludes Questionable and Mature; resetting restores this default. Settings are remembered across launches. Tags can be inaccurate; Steam Community content preferences remain separate. Use the numbered page buttons to jump between results; the current page is highlighted, and a successful page change returns the list to the top. Select an item for its preview and details. Reopening an item on the current results page reuses its successfully loaded details without another server wait. Starting a search, changing pages or filters, or signing in again refreshes this in-memory cache. Compatibility notes are available in the preview help; support badges and issues remain visible.
 3. Choose **Download & Apply** and follow its progress. You can cancel or retry. Request and project-inspection failures preserve a valid Steam login. Cancelling a download still disconnects the helper, but a previously signed-in session reconnects once using saved authentication; an unexpected disconnect uses the same recovery. If recovery fails, reconnect manually. Explicit logout and cancellation of sign-in do not reconnect automatically.
-4. Explicit completion and storage validation are required before a project enters **My Wallpapers**. Partial or cancelled downloads are not completed items.
-5. **Download & Apply** includes library import and any required scene rendering before application. Fresh rendered caches are reused on subsequent applications. Preparation progress, errors, cancellation, and retry remain visible in Explore, including the detail sheet in narrow windows, rather than a separate window-wide status bar. Use **Stop Playback** in the menu bar menu to stop the wallpaper. A scene-rendering failure is reported separately from a download failure; the saved library copy and previous wallpaper are retained. Cancelling preparation prevents application; an already-running shared renderer may finish caching, and deletion stays unavailable until it finishes. If that item ID already exists, the app links/selects the existing library copy rather than overwriting it.
-6. Selecting a supported installed item applies it directly. Unsupported items remain available for inspection; use **My Wallpapers** for additional conversion. Preparing a replacement preserves the previous wallpaper until the new content is ready. The support limits below still apply.
+4. Explicit completion and storage validation are required before a project enters **Installed**. Partial or cancelled downloads are not completed items.
+5. **Download & Apply** includes library import and any required scene rendering before application. Fresh rendered caches are reused on subsequent applications. Preparation progress, errors, cancellation, and retry remain visible in Workshop, including the detail sheet in narrow windows, rather than a separate window-wide status bar. Use **Pause** in the menu bar menu to hold the wallpaper. A scene-rendering failure is reported separately from a download failure; the saved library copy and previous wallpaper are retained. Cancelling preparation prevents application; an already-running shared renderer may finish caching, and deletion stays unavailable until it finishes. If that item ID already exists, the app links/selects the existing library copy rather than overwriting it.
+6. Selecting a supported installed item applies it directly. Unsupported items remain available for inspection; use **Installed** for additional conversion. Preparing a replacement preserves the previous wallpaper until the new content is ready. The support limits below still apply.
 
 **Download success is not playback success.** Unsupported formats, scene features, or missing engine assets can still prevent playback or leave a preview visible. This integration does not promise official Wallpaper Engine compatibility or expand the scene support boundary.
 
@@ -163,16 +168,21 @@ The Steam helper is a separate GPL component based on [SteamRE/DepotDownloader 3
 | `.webm`, `.mkv`, `.avi` video | Converts locally with `ffmpeg`, then plays |
 | `index.html` web wallpaper | Local WebView with mouse interaction, WebGL, initial user settings and system-audio callbacks |
 | `.jpg`, `.png`, `.gif`, `.heic` image | Displays as a static desktop layer |
-| `scene.pkg` scene wallpaper | Complete basic image/text scenes can run supported scripts live. Eligible media scenes add live layers over a rendered background. Other complex scenes use video; a compatible video or preview remains visible while rendering. |
+| `scene.pkg` or unpacked `scene.json` scene wallpaper | Most scenes are drawn live by the built-in engine once your own Wallpaper Engine `assets` folder is chosen. Scenes it cannot draw fall back to a rendered video, a basic native view or the preview. |
 
-Scene support is conservative. Live playback supports the SceneScript interfaces described in [Live SceneScript playback](docs/scenescript-compatibility.md); it does not provide full Windows engine compatibility. Advanced scenes can look different in the native renderer.
+Scene support is not complete. The built-in engine draws 2D and 3D scenes, models, puppet-warp characters, lights with their shadows and glow, and camera paths. HDR bloom is drawn when Post-processing is set to Ultra in Settings, as in Wallpaper Engine. The engine reads the shaders from your own Wallpaper Engine `assets` folder, so copy that folder again after Wallpaper Engine updates to get its newest look. Rare particle or script features can still look different. Supported scripts are listed in [Live SceneScript playback](docs/scenescript-compatibility.md); full Windows engine compatibility is not promised.
 
-Choose **Play & Interact** to play scene/web content with mouse and keyboard input. The interaction choice is remembered across launches; turn it off in the menu bar to access desktop icons. Web animations keep running when the desktop window is inactive, including cube startup sequences and element expansion. Online information requested by a click can be opened with **Open … in browser**; remote resources remain blocked inside the wallpaper. **React to system audio** enables local analysis after macOS capture permission and is independent of **Play wallpaper audio**. **Show music information** reads the current track, artwork and timeline from an already-running Music or Spotify app with macOS Automation permission. Spotify artwork is fetched from its HTTPS image service. See the [compatibility guide](docs/scenescript-compatibility.md) for setup and authored examples.
+Choose **Play & Interact** to play scene/web content with mouse and keyboard input. The interaction choice is remembered across launches; turn it off in the menu bar to access desktop icons. Web animations keep running when the desktop window is inactive, including cube startup sequences and element expansion. Online information requested by a click can be opened with **Open … in browser**; web wallpapers can load online resources, as in Wallpaper Engine, but no local files outside their own folder. **React to system audio** enables local analysis after macOS capture permission and is independent of **Play wallpaper audio**. **Show music information** shows the title, artist, artwork and timeline of what plays on the Mac in any app that reports it to macOS, including YouTube in a browser, Music and Spotify. If macOS does not provide this, it reads Music or Spotify with Automation permission. See the [compatibility guide](docs/scenescript-compatibility.md) for setup and authored examples.
 
 ### How scene playback works
 
 - System-audio permission is checked before capture starts. When access is missing, **Allow access…** appears in Settings; already-granted access hides it. Permission changes are picked up automatically, and playback does not repeatedly request access.
-- With **Prefer live scenes** on, basic image/text scenes run supported property bindings live only after the entire composition passes structural checks and texture decoding. Effects, particles, models, parented layers, custom materials, bloom, unsupported bindings, and missing or over-budget layers retain the video path. This prevents a partial native scene from replacing a full rendered scene.
+- With **Prefer live scenes** on, the built-in engine draws the scene live on the graphics card at 30 frames per second: image layers, models, lights, effects, particles, text, video textures, bloom, sounds and scripts. Its behavior is matched to Wallpaper Engine; its code was written for this project, and it runs the shaders of the scene and of your own `assets` folder; no Wallpaper Engine code or asset is included.
+- A sound layer with several files plays another one each time, once, in a loop or with random pauses, as its author chose.
+- Changing a wallpaper's properties, speed, alignment or colors takes effect at once. Only a few properties, such as those that choose a texture, load the scene again.
+- The lock screen and the system wallpaper can only play films. While one of them is turned on, the built-in engine records a 20-second loop of the scene, without live text such as clocks.
+- The points below describe what happens when the built-in engine cannot draw a scene or live playback is off.
+- Basic image/text scenes run supported property bindings live only after the entire composition passes structural checks and texture decoding. Effects, particles, models, parented layers, custom materials, bloom, unsupported bindings, and missing or over-budget layers retain the video path. This prevents a partial native scene from replacing a full rendered scene.
 - An audited media overlay path runs song information, clocks, artwork transitions and day/night layers over a background rendered at the original canvas ratio. Original package shaders now drive artwork blends, glitch, CRT and pixelate passes, including live compose layers. It remains experimental; Windows visual/timing parity is unverified. [Evidence and limits](docs/scenescript-compatibility.md#summer-in-the-city).
 - For other scenes, the first play renders the scene offscreen (no renderer window is ever shown) into a cached, looping mp4, using a bundled/configured external GPL scene renderer plus `ffmpeg`.
 - When the renderer supports it, frames stream directly into the encoder with no intermediate PNG files, making the first render noticeably faster; older renderer builds fall back to record-then-encode automatically.
@@ -209,7 +219,7 @@ Supports:
 
 Scenes whose image layers contain bounded TEXB0003 MP4 video textures can use external-engine preparation even when the native image decoder cannot build them. They must finish rendering before application; this is not native live-video support or a guarantee that every video-texture scene works.
 
-Still skipped or approximate: complex particle operators, masked effect composition, non-scalar effect-property scripts, full 3D/model and animation APIs, shader pipelines outside the supported full-quad passes, media from apps other than Music/Spotify, sound-layer control, and embedded MP4 video textures — these may look different from Wallpaper Engine until the native scene engine implements them. The package analyzer preserves scene runtime requirements (effect/shader files, shader uniforms, SceneScript, particles, sound layers, audio-analysis inputs, video textures) so this parity work can be targeted.
+Still skipped or approximate: complex particle operators, masked effect composition, non-scalar effect-property scripts, full 3D/model and animation APIs, shader pipelines outside the supported full-quad passes, sound-layer control, and embedded MP4 video textures — these may look different from Wallpaper Engine until the native scene engine implements them. The package analyzer preserves scene runtime requirements (effect/shader files, shader uniforms, SceneScript, particles, sound layers, audio-analysis inputs, video textures) so this parity work can be targeted.
 
 Workshop preview files such as `preview.jpg`, `thumbnail.jpg`, and `cover.png` are loading and fallback images. The app reads `scene.pkg` for playback and retains the preview when it cannot safely display the scene or while an uncached scene is rendering.
 
@@ -221,13 +231,13 @@ What animates in the screen saver:
 
 - MP4, MOV, and M4V wallpapers from the Mac library.
 - Local videos added with **Add Video File**.
-- Scene wallpapers, once they have a cached render-to-video (see What Works above): the screen saver reuses that same cached mp4, upgrading from the still preview automatically as soon as the background render finishes — no need to play it again first.
+- Scene wallpapers: the screen saver plays the film recorded for them (see How scene playback works above) and changes over from the still preview by itself as soon as the film is ready.
 
 What uses a still fallback:
 
 - WebM, MKV, and AVI before conversion.
 - Web wallpapers.
-- Scene wallpapers without a video cache, including new live script scenes. The screen saver does not execute SceneScript.
+- Scene wallpapers whose film could not be recorded. The screen saver does not execute SceneScript.
 
 macOS still controls when the screen saver starts. Configure the start time and password timing in System Settings > Lock Screen. Until macOS starts the selected screen saver, the normal static Lock Screen wallpaper is shown.
 
@@ -315,7 +325,7 @@ Nothing appears on the desktop:
 
 - Check that the imported item is marked `playable`.
 - Press **Stop**, then **Play on Desktop** again.
-- Temporarily turn off **Auto-pause behind apps**.
+- Set the answers under **Settings > Performance > Playback** to **Keep running** for a moment.
 - Make sure you are viewing the desktop, not a full-screen app Space.
 
 The wallpaper looks blurry or cropped:
@@ -379,4 +389,4 @@ This section is generated from GitHub user profiles.
 
 ## License
 
-The main application is MIT licensed. The separate Steam helper is based on [SteamRE/DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/tree/DepotDownloader_3.4.0) and carries its [GPL license](https://github.com/SteamRE/DepotDownloader/blob/DepotDownloader_3.4.0/LICENSE), not the application's MIT license. The macOS 26 system wallpaper extension is adapted from [Driftwood](https://github.com/iamEvanYT/driftwood) (MIT, Copyright (c) 2026 iamEvan); its license is kept in `NativeWallpaperExtension/LICENSE.driftwood` and in the app under Resources/Third Party Notices. The optional external scene renderer also has its own GPL license/source notices. Distributions must retain the applicable licenses and provide corresponding source for the GPL components, including modifications.
+The main application is MIT licensed. The separate Steam helper is based on [SteamRE/DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/tree/DepotDownloader_3.4.0) and carries its [GPL license](https://github.com/SteamRE/DepotDownloader/blob/DepotDownloader_3.4.0/LICENSE), not the application's MIT license. The macOS 26 system wallpaper extension is adapted from [Driftwood](https://github.com/iamEvanYT/driftwood) (MIT, Copyright (c) 2026 iamEvan); its license is kept in `NativeWallpaperExtension/LICENSE.driftwood` and in the app under Resources/Third Party Notices. Text in scenes is drawn with [FreeType](https://freetype.org) 2.14.1 (FreeType License; portions of this software are copyright © 2025 The FreeType Project, www.freetype.org, all rights reserved) and [msdfgen](https://github.com/Chlumsky/msdfgen) 1.12 (MIT, Copyright (c) 2014 - 2024 Viktor Chlumsky); their licenses sit in `Sources/FreeType` and `Sources/LetterFields` and in the app under Resources/Third Party Notices. Icons use the [Font Awesome Free](https://fontawesome.com) fonts (SIL OFL 1.1) and Korean text uses [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) (SIL OFL 1.1); their licenses sit beside the fonts in `Sources/WorkshopWallpaperBridgeApp/Resources/Fonts` and in the app. The optional external scene renderer also has its own GPL license/source notices. Distributions must retain the applicable licenses and provide corresponding source for the GPL components, including modifications.

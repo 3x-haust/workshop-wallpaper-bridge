@@ -19,11 +19,12 @@ public struct ScenePackage: Equatable, Sendable {
     }
 
     public func entry(named path: String) -> ScenePackageEntry? {
-        entries.first { $0.path == path }
+        // Wallpapers made from an animated picture call their scene by another name.
+        entries.first { $0.path == path } ?? (path == "scene.json" ? entries.first { $0.path == "gifscene.json" } : nil)
     }
 
     public func data(for entry: ScenePackageEntry) -> Data {
-        data.subdata(in: entry.dataOffset..<(entry.dataOffset + entry.length))
+        Data.filling(entry.length) { _ = data.copyBytes(to: $0, from: entry.dataOffset..<(entry.dataOffset + entry.length)) }
     }
 
     public func data(forPath path: String) -> Data? {
@@ -42,11 +43,12 @@ public struct ScenePackageReader: Sendable {
     }
 
     public func read(url: URL) throws -> ScenePackage {
+        if url.pathExtension.lowercased() == "json" { return try readFolder(of: url) }
         let packageSize = try fileSize(url)
         guard packageSize <= maximumPackageBytes else {
             throw ScenePackageError.packageTooLarge(packageSize, maximumPackageBytes)
         }
-        let data = try Data(contentsOf: url)
+        let data = try Data.reading(url, maximumBytes: maximumPackageBytes)
         var reader = SceneBinaryReader(data: data)
         let magic = try reader.readString(maxLength: 32)
         guard magic.hasPrefix("PKGV") else {
@@ -84,6 +86,23 @@ public struct ScenePackageReader: Sendable {
             )
         }
         return ScenePackage(magic: magic, entries: entries, data: data)
+    }
+
+    /// A scene that was never packed, as it lies in the folder it was made in.
+    private func readFolder(of scene: URL) throws -> ScenePackage {
+        let root = scene.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: [.skipsHiddenFiles])
+        var data = Data(), entries: [ScenePackageEntry] = []
+        while let file = (walk?.nextObject() as? URL)?.standardizedFileURL {
+            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true, file.path.hasPrefix(root.path + "/") else { continue }
+            let path = String(file.path.dropFirst(root.path.count + 1)), total = UInt64(data.count) + UInt64(max(0, values.fileSize ?? 0))
+            guard entries.count < 20_000 else { throw ScenePackageError.invalidEntryCount(entries.count) }
+            guard total <= maximumPackageBytes else { throw ScenePackageError.packageTooLarge(total, maximumPackageBytes) }
+            let content = try Data(contentsOf: file)
+            entries.append(ScenePackageEntry(path: path == scene.lastPathComponent ? "scene.json" : path, offset: data.count, length: content.count, dataOffset: data.count))
+            data.append(content)
+        }
+        return ScenePackage(magic: "folder", entries: entries, data: data)
     }
 
     private static func validateEntryPath(_ path: String) throws {

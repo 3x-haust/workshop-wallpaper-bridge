@@ -13,6 +13,44 @@ final class WorkshopSearchFiltersTests: XCTestCase {
         XCTAssertEqual(filters.ageSummaryKey, "workshop.filter.age.everyoneOnly")
     }
 
+    func testUncheckingATagHidesItAndCheckingItAgainRestoresTheCategory() {
+        var filters = WorkshopSearchFilters()
+        XCTAssertFalse(filters.isRestricted(.genre))
+
+        filters.setShown(false, tag: "Anime", in: .genre)
+        XCTAssertFalse(filters.isShown("Anime", in: .genre))
+        XCTAssertTrue(filters.isShown("Nature", in: .genre))
+        XCTAssertTrue(filters.isRestricted(.genre))
+        XCTAssertTrue(filters.excludedTags.contains("Anime"))
+
+        filters.setShown(true, tag: "Anime", in: .genre)
+        XCTAssertEqual(filters, WorkshopSearchFilters())
+    }
+
+    func testAgeCheckboxesRoundTripToTheDefault() {
+        var filters = WorkshopSearchFilters()
+        XCTAssertEqual(WorkshopSearchFilters.Category.ageRating.tags.filter { filters.isShown($0, in: .ageRating) }, ["Everyone"])
+
+        filters.setShown(true, tag: "Questionable", in: .ageRating)
+        XCTAssertEqual(filters.includedTags, ["Everyone", "Questionable"])
+        XCTAssertEqual(filters.excludedTags, ["Mature"])
+
+        filters.setShown(false, tag: "Questionable", in: .ageRating)
+        XCTAssertEqual(filters, WorkshopSearchFilters())
+    }
+
+    func testShowingNoneThenOneTagShowsOnlyThatTag() {
+        var filters = WorkshopSearchFilters()
+        filters.setAllShown(false, in: .genre)
+        XCTAssertFalse(WorkshopSearchFilters.Category.genre.tags.contains { filters.isShown($0, in: .genre) })
+
+        filters.setShown(true, tag: "Nature", in: .genre)
+        XCTAssertEqual(WorkshopSearchFilters.Category.genre.tags.filter { filters.isShown($0, in: .genre) }, ["Nature"])
+
+        filters.setAllShown(true, in: .genre)
+        XCTAssertEqual(filters, WorkshopSearchFilters())
+    }
+
     func testIncludedTagsAreORWithinCategoriesAndANDAcrossCategories() {
         var filters = WorkshopSearchFilters()
         for tag in ["Video", "Scene", "Anime", "Nature", "1920 x 1080", "3840 x 2160"] {
@@ -161,8 +199,8 @@ final class WorkshopSearchFiltersTests: XCTestCase {
                 XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key)
             }
         }
-        XCTAssertEqual(Localization.string("workshop.filter.tag.everyone", language: .korean), "전체 이용가")
-        XCTAssertEqual(Localization.string("workshop.filter.tag.questionable", language: .korean), "주의 필요")
-        XCTAssertEqual(Localization.string("workshop.filter.tag.mature", language: .korean), "성인")
+        XCTAssertEqual(Localization.string("workshop.filter.tag.everyone", language: .korean), "전체 이용가 - 전 연령")
+        XCTAssertEqual(Localization.string("workshop.filter.tag.questionable", language: .korean), "12세 이용가 - 보호자 동반")
+        XCTAssertEqual(Localization.string("workshop.filter.tag.mature", language: .korean), "청소년 이용불가 - 성인")
     }
 }

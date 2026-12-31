@@ -6,34 +6,33 @@ struct LibraryImportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(model.L("library.import.local")).font(.title3.weight(.semibold))
-                HelpPopoverButton(title: model.L("library.import.help.title"), message: model.L("library.import.help.body"))
-                Spacer()
-                Button(model.L("common.close")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            BrowserSectionLabel(title: model.L("library.source.title"))
-            HStack(spacing: 8) {
+        BrowserDialog(title: model.L("library.open.folder"), symbol: .folder, closeLabel: model.L("common.close")) {
+            sheetContent
+        }
+        .frame(width: 600, height: 540)
+    }
+
+    private var sheetContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
                 TextField(model.L("library.source.placeholder"), text: $model.sourcePath)
-                    .textFieldStyle(.roundedBorder)
                     .onSubmit { if !model.isWorking { model.scanSource() } }
+                    .accessibilityLabel(model.L("library.source.title"))
                 Button(model.L("library.browse")) { model.chooseFolder() }
-                    .disabled(model.isWorking)
+                    .buttonStyle(BrowserButtonStyle(height: 28)).disabled(model.isWorking)
                 Button(model.L("library.scan")) { model.scanSource() }
-                    .disabled(model.isWorking)
+                    .buttonStyle(BrowserButtonStyle(kind: .primary, height: 28)).disabled(model.isWorking)
+                HelpPopoverButton(title: model.L("library.import.help.title"), message: model.L("library.import.help.body"))
             }
             HStack {
                 Text("\(model.L("library.scanned.empty")) (\(model.scannedAssets.count))")
-                    .font(.callout.weight(.medium))
+                    .font(.browser(14))
                 Spacer()
-                Picker(model.L("library.sort.title"), selection: $model.scannedSortOrder) {
-                    ForEach(ScannedAssetSortOrder.allCases) { order in
-                        Text(model.L("library.sort.\(order.rawValue)")).tag(order)
-                    }
-                }
-                .frame(width: 190)
+                BrowserDropdown(
+                    title: model.L("library.sort.title"), selection: $model.scannedSortOrder,
+                    options: ScannedAssetSortOrder.allCases.map { ($0, model.L("library.sort.\($0.rawValue)")) }
+                )
+                .frame(width: 170)
             }
             List(selection: Binding(
                 get: { model.selectedScannedAssetIds },
@@ -44,9 +43,9 @@ struct LibraryImportSheet: View {
                         BrowserThumbnail(url: libraryThumbnailURL(for: asset), contentMode: .fit)
                             .frame(width: 64, height: 44).clipped()
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(asset.title).font(.callout.weight(.medium)).lineLimit(1)
+                            Text(asset.title).font(.browser(14)).lineLimit(1)
                             Text("\(model.L("library.kind.\(asset.kind.rawValue)")) · \(model.L("library.support.\(asset.supportStatus.rawValue)"))")
-                                .font(.caption).foregroundStyle(BrowserPalette.secondary)
+                                .font(.browser(12.6)).foregroundStyle(BrowserPalette.secondary)
                         }
                         Spacer(minLength: 4)
                         if model.isNewScannedAsset(asset) {
@@ -56,15 +55,18 @@ struct LibraryImportSheet: View {
                     }
                     .padding(.vertical, 3)
                     .tag(asset.id)
-                    .listRowBackground(BrowserPalette.surface)
+                    .listRowBackground(
+                        model.selectedScannedAssetIds.contains(asset.id) ? BrowserPalette.raised : Color.clear
+                    )
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(BrowserPalette.surface, in: RoundedRectangle(cornerRadius: 8))
+            .background(BrowserPalette.field.opacity(0.6))
+            .overlay { Rectangle().strokeBorder(BrowserPalette.border) }
             .overlay {
                 if model.scannedAssets.isEmpty {
                     Text(model.L("library.import.local.help"))
-                        .font(.callout).foregroundStyle(BrowserPalette.secondary)
+                        .font(.browser(14)).foregroundStyle(BrowserPalette.secondary)
                         .multilineTextAlignment(.center).padding(24)
                 }
             }
@@ -73,9 +75,9 @@ struct LibraryImportSheet: View {
                     BrowserThumbnail(url: libraryThumbnailURL(for: selected), contentMode: .fit)
                         .frame(width: 80, height: 48).clipped()
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(selected.title).font(.callout.weight(.medium)).lineLimit(1)
-                        if let issue = selected.issues.first {
-                            Text(issue.message).font(.caption).foregroundStyle(BrowserPalette.secondary).lineLimit(2)
+                        Text(selected.title).font(.browser(14)).lineLimit(1)
+                        if let reason = model.unplayableReason(for: selected) {
+                            Text(reason).font(.browser(12.6)).foregroundStyle(BrowserPalette.secondary).lineLimit(2)
                         }
                     }
                     Spacer(minLength: 0)
@@ -87,18 +89,13 @@ struct LibraryImportSheet: View {
                 } else if model.isWorking {
                     ProgressView().controlSize(.small)
                 }
-                Text(model.status).font(.caption).foregroundStyle(BrowserPalette.secondary).lineLimit(2)
+                Text(model.status).font(.browser(12.6)).foregroundStyle(BrowserPalette.secondary).lineLimit(2)
                 Spacer(minLength: 0)
                 Button(importTitle) { model.importSelected() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(BrowserButtonStyle(kind: .primary, height: 28))
                     .disabled(model.selectedScannedAssetIds.isEmpty || model.isWorking)
             }
         }
-        .padding(20)
-        .frame(width: 560, height: 460)
-        .background(BrowserPalette.background)
-        .foregroundStyle(BrowserPalette.text)
-        .tint(BrowserPalette.accent)
     }
 
     private var importTitle: String {

@@ -7,14 +7,28 @@ struct WallpaperDisplay: Identifiable, Equatable {
     let frame: CGRect
     let scale: CGFloat
     let isPrimary: Bool
+    /// The displays a group consists of; empty for a single one.
+    var parts: [CGRect] = []
+    var isStretched = false
+    /// The whole picture, of which this display shows its part.
+    var canvas: CGRect?
+
+    @MainActor static var arrangement = DisplayArrangement()
 
     @MainActor
-    static func connected() -> [WallpaperDisplay] {
+    static func connected() -> [WallpaperDisplay] { arrangement.applied(to: physical()) }
+
+    @MainActor
+    static func physical() -> [WallpaperDisplay] {
         NSScreen.screens.compactMap { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
                   let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue() else {
                 return nil
             }
+            #if DEBUG
+            // Background development must never cover the screen the developer is working on.
+            if DevSession.isBackground, number.uint32Value == CGMainDisplayID() { return nil }
+            #endif
             return WallpaperDisplay(
                 id: CFUUIDCreateString(nil, uuid) as String,
                 name: screen.localizedName,
@@ -45,10 +59,16 @@ protocol DisplayWallpaperWindow: AnyObject {
     func updateDisplay(_ display: WallpaperDisplay)
     func setSuspended(_ suspended: Bool)
     func setDisplayMode(_ mode: WallpaperDisplayMode)
-    func setInteractionEnabled(_ enabled: Bool)
     func setCoversDesktopItems(_ covers: Bool)
     func setAudio(enabled: Bool, volume: Double)
     func reassertDesktopOrder()
+    func setAdjustments(_ adjustments: WallpaperAdjustments)
+    /// Whether it takes changed settings while it runs, or asks to be loaded again itself.
+    var followsProperties: Bool { get }
+    /// What it shows at this moment.
+    func picture() async -> CGImage?
+    /// Shows itself above the wallpaper it replaces, which stays until `completion`.
+    func show(over previous: any DisplayWallpaperWindow, with transition: WallpaperTransition, duration: TimeInterval, completion: @escaping @MainActor () -> Void)
 }
 
 typealias WallpaperWindowControlling = DisplayWallpaperWindow
@@ -56,6 +76,13 @@ typealias WallpaperWindowControlling = DisplayWallpaperWindow
 extension DisplayWallpaperWindow {
     func updateDisplay(_ display: WallpaperDisplay) {}
     func setCoversDesktopItems(_ covers: Bool) {}
+    func setAdjustments(_ adjustments: WallpaperAdjustments) {}
+    var followsProperties: Bool { false }
+    func picture() async -> CGImage? { nil }
+    func show(over previous: any DisplayWallpaperWindow, with transition: WallpaperTransition, duration: TimeInterval, completion: @escaping @MainActor () -> Void) {
+        show()
+        completion()
+    }
 }
 
 @MainActor
@@ -73,17 +100,15 @@ final class DisplayPlaybackSessions {
         var readyIDs: Set<String> = []
         var audioEnabled: Bool
         var audioVolume: Double
-        var autoPauseWhenCovered: Bool
         let completion: ((Result<Set<String>, Error>) -> Void)?
 
         init(assignments: [String: Assignment], windows: [String: any DisplayWallpaperWindow],
-             audioEnabled: Bool, audioVolume: Double, autoPauseWhenCovered: Bool,
+             audioEnabled: Bool, audioVolume: Double,
              completion: ((Result<Set<String>, Error>) -> Void)?) {
             self.assignments = assignments
             self.windows = windows
             self.audioEnabled = audioEnabled
             self.audioVolume = audioVolume
-            self.autoPauseWhenCovered = autoPauseWhenCovered
             self.completion = completion
         }
     }
@@ -97,11 +122,15 @@ final class DisplayPlaybackSessions {
     private(set) var displays: [WallpaperDisplay] = []
     private(set) var sleeping = false
     private(set) var coveredIDs: Set<String> = []
-    var interactionEnabled = false
+    private(set) var paused = false
+    private var transitions: [String: (kind: WallpaperTransition, duration: TimeInterval)] = [:]
     var coversDesktopItems = false
     var audioEnabled = false
     var audioVolume = 0.5
-    private(set) var autoPauseWhenCovered = true
+    private(set) var adjustments: [String: WallpaperAdjustments] = [:]
+    private(set) var stoppedIDs: Set<String> = []
+    private var isMutedByRule = false
+    private(set) var mutedIDs: Set<String> = []
 
     init(makeWindow: @escaping WindowFactory) {
         self.makeWindow = makeWindow
@@ -110,7 +139,6 @@ final class DisplayPlaybackSessions {
     /// A request commits only after every remaining target is ready. Other requests stay independent.
     func play(asset: WallpaperAsset, on ids: Set<String>, mode: WallpaperDisplayMode,
               audioEnabled: Bool? = nil, audioVolume: Double? = nil,
-              autoPauseWhenCovered: Bool? = nil,
               completion: ((Result<Set<String>, Error>) -> Void)? = nil) throws {
         cancelPendingPlayback(on: ids)
         guard asset.supportStatus == .playable else {
@@ -123,7 +151,9 @@ final class DisplayPlaybackSessions {
         var replacements: [String: any DisplayWallpaperWindow] = [:]
         do {
             for display in displays where ids.contains(display.id) {
-                replacements[display.id] = try makeWindow(asset, display, mode, false, nextAudioVolume)
+                let window = try makeWindow(asset, display, mode, false, nextAudioVolume)
+                if let adjustments = adjustments[asset.id] { window.setAdjustments(adjustments) }
+                replacements[display.id] = window
             }
         } catch {
             replacements.values.forEach { $0.close() }
@@ -131,8 +161,7 @@ final class DisplayPlaybackSessions {
         }
         let batch = PendingPlayback(
             assignments: Dictionary(uniqueKeysWithValues: ids.map { ($0, Assignment(asset: asset, mode: mode)) }),
-            windows: replacements, audioEnabled: nextAudioEnabled, audioVolume: nextAudioVolume,
-            autoPauseWhenCovered: autoPauseWhenCovered ?? self.autoPauseWhenCovered, completion: completion
+            windows: replacements, audioEnabled: nextAudioEnabled, audioVolume: nextAudioVolume, completion: completion
         )
         for id in ids { pending[id] = batch }
         for display in displays where ids.contains(display.id) {
@@ -154,6 +183,7 @@ final class DisplayPlaybackSessions {
     }
 
     func cancelPendingPlayback(on ids: Set<String>) {
+        for id in ids where pending[id] != nil { transitions[id] = nil }
         var affected: [PendingPlayback] = []
         for id in ids {
             guard let batch = pending.removeValue(forKey: id) else { continue }
@@ -171,17 +201,23 @@ final class DisplayPlaybackSessions {
               Set(batch.windows.keys).isSubset(of: batch.readyIDs) else { return }
         let orderedIDs = displays.map(\.id).filter { ids.contains($0) }
         for id in ids { pending.removeValue(forKey: id) }
-        for id in orderedIDs { windows.removeValue(forKey: id)?.close() }
+        var replaced: [String: any DisplayWallpaperWindow] = [:]
+        for id in orderedIDs {
+            guard let old = windows.removeValue(forKey: id) else { continue }
+            let isSeen = !sleeping && !paused && !coveredIDs.contains(id)
+            if isSeen, let transition = transitions[id], !transition.kind.isInstant { replaced[id] = old } else { old.close() }
+        }
         audioEnabled = batch.audioEnabled
         audioVolume = batch.audioVolume
-        autoPauseWhenCovered = batch.autoPauseWhenCovered
         for id in ids { assignments[id] = batch.assignments[id] }
         for id in orderedIDs {
             if let window = batch.windows[id] {
+                guard !stoppedIDs.contains(id) else { window.close(); replaced[id]?.close(); continue }
                 windows[id] = window
-                configure(window, id: id)
+                configure(window, id: id, replacing: replaced[id])
             }
         }
+        for id in ids { transitions[id] = nil }
         let assetID = batch.assignments.values.first!.asset.id
         batch.completion?(.success(ids))
         playbackStatusHandler?(.ready(assetID: assetID))
@@ -189,6 +225,7 @@ final class DisplayPlaybackSessions {
 
     private func fail(_ batch: PendingPlayback, error: Error) {
         let ids = Set(batch.assignments.keys)
+        for id in ids { transitions[id] = nil }
         guard let assetID = batch.assignments.values.first?.asset.id else { return }
         for id in ids { pending.removeValue(forKey: id) }
         let discarded = batch.windows.values
@@ -224,7 +261,7 @@ final class DisplayPlaybackSessions {
                 windows[display.id]?.updateDisplay(display)
                 pending[display.id]?.windows[display.id]?.updateDisplay(display)
             }
-            if windows[display.id] == nil, pending[display.id] == nil,
+            if windows[display.id] == nil, pending[display.id] == nil, !stoppedIDs.contains(display.id),
                let assignment = assignments[display.id] {
                 do {
                     try play(asset: assignment.asset, on: [display.id], mode: assignment.mode)
@@ -239,7 +276,7 @@ final class DisplayPlaybackSessions {
     func refreshScene(assetID: String) -> [String] {
         var errors: [String] = []
         let targets = displays.filter {
-            pending[$0.id] == nil && assignments[$0.id]?.asset.id == assetID
+            pending[$0.id] == nil && !stoppedIDs.contains($0.id) && assignments[$0.id]?.asset.id == assetID
                 && assignments[$0.id]?.asset.kind == .scene
         }
         // Group matching modes so refreshing a shared scene preserves batch readiness.
@@ -264,6 +301,18 @@ final class DisplayPlaybackSessions {
         }
     }
 
+    func setAdjustments(_ value: WallpaperAdjustments, assetID: String) {
+        adjustments[assetID] = value
+        for (id, assignment) in assignments where assignment.asset.id == assetID { windows[id]?.setAdjustments(value) }
+        for (id, batch) in pending where batch.assignments[id]?.asset.id == assetID { batch.windows[id]?.setAdjustments(value) }
+    }
+
+    func followsProperties(assetID: String) -> Bool {
+        let shown = assignments.filter { $0.value.asset.id == assetID }.compactMap { windows[$0.key] }
+        let coming = pending.compactMap { id, batch in batch.assignments[id]?.asset.id == assetID ? batch.windows[id] : nil }
+        return !(shown + coming).isEmpty && (shown + coming).allSatisfy(\.followsProperties)
+    }
+
     func setSleeping(_ value: Bool) {
         guard sleeping != value else { return }
         sleeping = value
@@ -276,9 +325,25 @@ final class DisplayPlaybackSessions {
         applySuspension()
     }
 
-    func setAutoPauseWhenCovered(_ enabled: Bool) {
-        autoPauseWhenCovered = enabled
-        for batch in pending.values { batch.autoPauseWhenCovered = enabled }
+    func setMutedByRule(_ value: Bool) {
+        guard isMutedByRule != value else { return }
+        isMutedByRule = value
+        applySettings()
+    }
+
+    func setMuted(_ ids: Set<String>) {
+        guard mutedIDs != ids else { return }
+        mutedIDs = ids
+        applySettings()
+    }
+
+    /// Closes the wallpapers on these displays for now; the others come back.
+    @discardableResult func setStopped(_ ids: Set<String>) -> [String] {
+        guard stoppedIDs != ids else { return [] }
+        let returns = !stoppedIDs.subtracting(ids).isEmpty
+        stoppedIDs = ids
+        for id in ids { windows.removeValue(forKey: id)?.close() }
+        return returns ? reconcile(displays) : []
     }
 
     func setAudioSettings(enabled: Bool, volume: Double) {
@@ -292,57 +357,41 @@ final class DisplayPlaybackSessions {
     }
 
     func applySettings() {
-        for window in windows.values {
-            window.setInteractionEnabled(interactionEnabled)
+        for (id, window) in windows {
             window.setCoversDesktopItems(coversDesktopItems)
-            window.setAudio(enabled: audioEnabled, volume: audioVolume)
+            window.setAudio(enabled: isAudible(id), volume: audioVolume)
         }
     }
 
-    private func configure(_ window: any DisplayWallpaperWindow, id: String) {
-        window.setInteractionEnabled(interactionEnabled)
+    private func configure(_ window: any DisplayWallpaperWindow, id: String, replacing old: (any DisplayWallpaperWindow)?) {
         window.setCoversDesktopItems(coversDesktopItems)
-        window.setAudio(enabled: audioEnabled, volume: audioVolume)
-        window.setSuspended(sleeping || coveredIDs.contains(id))
-        window.show()
+        window.setAudio(enabled: isAudible(id), volume: audioVolume)
+        window.setSuspended(isSuspended(id))
+        guard let old, let transition = transitions[id] else { window.show(); return }
+        old.setAudio(enabled: false, volume: audioVolume)
+        window.show(over: old, with: transition.kind, duration: transition.duration) { old.close() }
     }
+
+    /// Used by the next wallpaper that becomes ready on these displays, and only by that one.
+    func setNextTransition(_ kind: WallpaperTransition, duration: TimeInterval, on ids: Set<String>) {
+        for id in ids { transitions[id] = (kind, duration) }
+    }
+
+    func setPaused(_ value: Bool) {
+        guard paused != value else { return }
+        paused = value
+        applySuspension()
+    }
+
+    var suspendedDisplayIDs: Set<String> { Set(displays.map(\.id).filter(isSuspended)) }
+
+    var playsWebSound: Bool { windows.keys.contains { assignments[$0]?.asset.kind == .web && isAudible($0) && !isSuspended($0) } }
+
+    private func isAudible(_ id: String) -> Bool { audioEnabled && !isMutedByRule && !mutedIDs.contains(id) }
+
+    private func isSuspended(_ id: String) -> Bool { sleeping || paused || coveredIDs.contains(id) || stoppedIDs.contains(id) }
 
     private func applySuspension() {
-        for (id, window) in windows { window.setSuspended(sleeping || coveredIDs.contains(id)) }
-    }
-}
-
-@MainActor
-final class DisplayIdentification {
-    static let shared = DisplayIdentification()
-    private var windows: [NSWindow] = []
-    private var dismiss: DispatchWorkItem?
-
-    func show(displays: [WallpaperDisplay]) {
-        dismiss?.cancel()
-        windows.forEach { $0.close() }
-        windows = displays.enumerated().map { index, display in
-            let frame = CGRect(x: display.frame.midX - 180, y: display.frame.midY - 65, width: 360, height: 130)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.level = .floating
-            window.ignoresMouseEvents = true
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let label = NSTextField(labelWithString: "\(index + 1) · \(display.name)\n\(display.pixelSizeLabel)")
-            label.font = .systemFont(ofSize: 24, weight: .semibold)
-            label.alignment = .center
-            label.frame = CGRect(x: 10, y: 25, width: 340, height: 80)
-            window.contentView?.addSubview(label)
-            window.orderFrontRegardless()
-            return window
-        }
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                self?.windows.forEach { $0.close() }
-                self?.windows = []
-            }
-        }
-        dismiss = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        for (id, window) in windows { window.setSuspended(isSuspended(id)) }
     }
 }

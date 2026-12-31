@@ -10,9 +10,12 @@ struct SceneTickClock {
     private(set) var elapsedTime: TimeInterval = 0
     private(set) var frameTime: TimeInterval = 1.0 / 60.0
     private(set) var isSuspended = false
+    /// Playback speed; 1 is real time.
+    var rate = 1.0
     private(set) var isInvalidated = false
 
     mutating func advance(by delta: TimeInterval) -> SceneTick? {
+        let delta = delta * rate
         guard !isSuspended, !isInvalidated, delta > 0 else {
             return nil
         }
@@ -50,6 +53,7 @@ protocol SceneTickSource: AnyObject {
     var frameTime: TimeInterval { get }
     var isRunning: Bool { get }
     var onTick: ((SceneTick) -> Void)? { get set }
+    var rate: Double { get set }
 
     func attach(to view: NSView)
     func start()
@@ -61,6 +65,11 @@ protocol SceneTickSource: AnyObject {
 }
 
 extension SceneTickSource {
+    var rate: Double {
+        get { 1 }
+        set {}
+    }
+
     func attach(to view: NSView) {}
 }
 
@@ -72,6 +81,11 @@ final class CADisplayLinkSceneTickSource: SceneTickSource {
     private var lastTimestamp: TimeInterval?
 
     var onTick: ((SceneTick) -> Void)?
+
+    var rate: Double {
+        get { clock.rate }
+        set { clock.rate = newValue }
+    }
 
     var elapsedTime: TimeInterval {
         clock.elapsedTime

@@ -6,111 +6,107 @@ struct LibraryBrowserDetailView: View {
     @State private var showsPreview = false
 
     var body: some View {
-        ScrollView {
-            if let asset = model.selectedLibraryAsset {
-                VStack(alignment: .leading, spacing: 20) {
-                    preview(asset)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(asset.title)
-                            .font(.title3.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                        Text(model.L("library.kind.\(asset.kind.rawValue)"))
-                            .font(.callout).foregroundStyle(BrowserPalette.secondary)
-                        LibrarySupportBadge(model: model, asset: asset, sceneVideoRenderRevision: model.sceneVideoRenderRevision)
-                        ForEach(Array(asset.issues.enumerated()), id: \.offset) { _, issue in
-                            Text(issue.message)
-                                .font(.caption).foregroundStyle(BrowserPalette.secondary)
+        if let asset = model.selectedLibraryAsset {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        BrowserInspectorHero(title: asset.title, url: libraryThumbnailURL(for: asset), expandLabel: model.L("library.preview.enlarge"),
+                                             hasAuthor: asset.workshopId.flatMap { model.workshop.about[$0]?.creatorName } != nil) {
+                            showsPreview = true
+                        }
+                        WallpaperFactsView(model: model, workshop: model.workshop, asset: asset).id(asset.id)
+                        if let reason = model.unplayableReason(for: asset) {
+                            LibrarySupportBadge(model: model, asset: asset, sceneVideoRenderRevision: model.sceneVideoRenderRevision)
+                            Text(reason)
+                                .font(.browser(14)).foregroundStyle(BrowserPalette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        actions(asset)
                     }
-                    Divider().overlay(BrowserPalette.border)
-                    VStack(alignment: .leading, spacing: 10) {
-                        BrowserSectionLabel(title: model.L("library.display"))
-                        WallpaperDisplayModePicker(model: model)
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                        HStack(spacing: 8) {
-                            Button(model.L("library.play")) { model.playSelected() }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(asset.supportStatus != .playable)
-                            Button(model.L("displays.stop")) { model.stopSelectedPlayback() }
-                        }
-                        if asset.kind == .web || asset.kind == .scene {
-                            Button(model.L("library.playInteractive")) { model.playSelectedInteractively() }
-                                .disabled(asset.supportStatus != .playable)
-                                .help(model.L("settings.interaction.help"))
-                        }
-                    }
-                    Divider().overlay(BrowserPalette.border)
-                    VStack(alignment: .leading, spacing: 12) {
-                        BrowserSectionLabel(title: model.L("library.more"))
-                        Button(model.L("library.convert")) { model.convertSelected() }
-                            .disabled(asset.supportStatus != .needsConversion || model.isWorking)
-                        Button(model.L("library.setStillWallpaper")) { model.setStillWallpaper() }
-                        Button(model.L("library.screenSaverSettings")) { model.openScreenSaverSettings() }
-                        Button(model.L(model.selectedLibraryAssetCount > 1 ? "library.remove.selected" : "library.remove"), role: .destructive) {
-                            model.requestRemoveSelectedLibraryAssets()
-                        }
-                        .disabled(model.isWorking)
-                    }
+                    WallpaperSettingsSection(model: model, asset: asset).id(asset.id)
                 }
-                .padding(20)
-            } else {
-                BrowserEmptyState(
-                    symbol: "sidebar.right",
-                    title: model.L("library.preview.placeholder"),
-                    message: model.L("library.preview.empty")
-                )
+                .browserScroller()
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(BrowserPalette.sidebar)
-        .sheet(isPresented: $showsPreview) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(model.selectedLibraryAsset?.title ?? model.L("library.preview.placeholder"))
-                        .font(.headline).lineLimit(2)
-                    Spacer()
-                    Button(model.L("common.close")) { showsPreview = false }
-                        .keyboardShortcut(.cancelAction)
-                }
-                BrowserThumbnail(url: model.selectedLibraryAsset.flatMap { libraryThumbnailURL(for: $0) }, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+            .sheet(isPresented: $showsPreview) {
+                BrowserLargePreview(model: model, title: asset.title, url: libraryThumbnailURL(for: asset))
             }
-            .padding(20)
-            .frame(width: 560, height: 420)
-            .background(BrowserPalette.background)
-            .foregroundStyle(BrowserPalette.text)
+        } else {
+            BrowserEmptyState(symbol: .image, title: model.L("library.preview.placeholder"), message: "")
         }
     }
 
-    private func preview(_ asset: WallpaperAsset) -> some View {
-        Button { showsPreview = true } label: {
-            Color.clear
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .overlay { BrowserThumbnail(url: libraryThumbnailURL(for: asset), contentMode: .fit) }
-                .background(BrowserPalette.background)
-                .clipped()
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.caption.weight(.semibold))
-                        .padding(8)
-                        .background(BrowserPalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .padding(8)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+    private func actions(_ asset: WallpaperAsset) -> some View {
+        HStack(spacing: 4) {
+            if asset.supportStatus == .needsConversion {
+                Button { model.convertSelected() } label: { BrowserLabel(model.L("library.convert"), .film) }
+                    .buttonStyle(BrowserButtonStyle(kind: .primary, fills: true)).disabled(model.isWorking)
+            } else if workshopPage(asset) != nil {
+                Button { model.requestRemoveSelectedLibraryAssets() } label: { BrowserLabel(model.L("library.installed"), .check) }
+                    .buttonStyle(BrowserButtonStyle(fills: true)).disabled(model.isWorking).help(model.L("library.remove"))
+            } else {
+                Button { reveal(asset) } label: { BrowserLabel(model.L("library.reveal"), .folder) }
+                    .buttonStyle(BrowserButtonStyle(fills: true))
+            }
+            if let page = workshopPage(asset) {
+                Button { NSWorkspace.shared.open(page) } label: { BrowserIcon(.steam).frame(width: 20) }
+                    .buttonStyle(BrowserButtonStyle()).fixedSize()
+                    .accessibilityLabel(model.L("workshop.browser.openSteam")).help(model.L("workshop.browser.openSteam"))
+            }
+            BrowserMenu(items: menu(asset)) { BrowserIcon(.bars).frame(width: 20) }
+                .buttonStyle(BrowserButtonStyle()).fixedSize()
+                .accessibilityLabel(model.L("library.more")).help(model.L("library.more"))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(model.L("library.preview.enlarge"))
-        .disabled(libraryThumbnailURL(for: asset) == nil)
+    }
+
+    private func menu(_ asset: WallpaperAsset) -> [BrowserMenuItem] {
+        var items: [BrowserMenuItem] = []
+        if let page = workshopPage(asset) {
+            items.append(BrowserMenuItem(title: model.L("library.copyURL"), symbol: .copy) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(page.absoluteString, forType: .string)
+            })
+            items.append(BrowserMenuItem(title: model.L("library.reveal"), symbol: .folder) { reveal(asset) })
+        }
+        items.append(BrowserMenuItem(title: model.L("library.setStillWallpaper"), symbol: .image) { model.setStillWallpaper() })
+        items.append(BrowserMenuItem(title: model.L("library.remove"), symbol: .trash, isDestructive: true, isEnabled: !model.isWorking) {
+            model.requestRemoveSelectedLibraryAssets()
+        })
+        return items
+    }
+}
+
+@MainActor
+func reveal(_ asset: WallpaperAsset) { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: asset.projectDirectory)]) }
+
+func workshopPage(_ asset: WallpaperAsset) -> URL? {
+    guard let id = asset.workshopId, UInt64(id) != nil else { return nil }
+    return URL(string: "https://steamcommunity.com/sharedfiles/filedetails/?id=\(id)")
+}
+
+private struct WallpaperFactsView: View {
+    @ObservedObject var model: AppViewModel
+    @ObservedObject var workshop: WorkshopViewModel
+    let asset: WallpaperAsset
+    @State private var facts = WallpaperFacts()
+
+    private var pageID: String? { workshopPage(asset) == nil ? nil : asset.workshopId }
+
+    var body: some View {
+        InspectorFacts(
+            model: model, kind: model.L("library.kind.\(asset.kind.rawValue)"), size: facts.sizeLabel, bytes: UInt64(max(facts.bytes, 0)),
+            tags: facts.tags, isApproved: facts.isApproved, about: pageID.flatMap { workshop.about[$0] }, assetID: asset.id
+        )
+        .task(id: asset.id) {
+            let asset = asset
+            facts = await Task.detached { await WallpaperFacts.load(asset) }.value
+        }
+        .task(id: workshop.isAuthenticated) { if let pageID { workshop.loadAbout(pageID) } }
     }
 }
 
 func libraryThumbnailURL(for asset: WallpaperAsset) -> URL? {
     if let thumbnail = asset.thumbnail { return URL(filePath: thumbnail) }
-    if asset.kind == .image, let entrypoint = asset.entrypoint { return URL(filePath: entrypoint) }
+    if asset.kind == .image || asset.kind == .video, let entrypoint = asset.entrypoint { return URL(filePath: entrypoint) }
     return nil
 }
 
@@ -121,13 +117,11 @@ struct LibrarySupportBadge: View {
 
     var body: some View {
         let status = LibraryRowStatusResolver.status(for: asset)
-        Label(model.L(statusKey(status)), systemImage: status.isPositive ? "checkmark.circle" : "info.circle")
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(status.isPositive ? BrowserPalette.accent : BrowserPalette.secondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(BrowserPalette.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 5))
-            .fixedSize(horizontal: false, vertical: true)
+        BrowserChip(
+            text: model.L(statusKey(status)),
+            symbol: status.isPositive ? .check : .warning,
+            tint: status.isPositive ? BrowserPalette.text : BrowserPalette.warning
+        )
     }
 
     private func statusKey(_ status: LibraryRowDisplayStatus) -> String {

@@ -5,46 +5,91 @@ import WorkshopWallpaperCore
 
 @MainActor
 final class AppViewModelTests: XCTestCase {
-    func testInteractivePlayEnablesInputAndRemembersChoiceAcrossLaunches() throws {
-        let defaults = try makeUserDefaults()
-        let root = try makeTempDirectory()
-        let player = InteractionTestPlayer()
-        let model = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
-        XCTAssertFalse(model.wallpaperInteractionEnabled)
-        let asset = WallpaperAsset(id:"web",title:"Interactive",kind:.web,supportStatus:.playable,source:.localSteamWorkshop,
-            projectDirectory:root.path,entrypoint:root.appending(path:"index.html").path,thumbnail:nil,workshopId:nil,redistributionAllowed:false,issues:[])
-        model.libraryAssets=[asset]
-        model.selectLibraryAssets([asset.id])
-        model.playSelectedInteractively()
-        XCTAssertTrue(player.interactionEnabled)
-        XCTAssertEqual(player.playedID,asset.id)
-        let restored = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
-        XCTAssertTrue(restored.wallpaperInteractionEnabled)
-        restored.wallpaperInteractionEnabled=false
-        let disabled = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
-        XCTAssertFalse(disabled.wallpaperInteractionEnabled)
-        XCTAssertFalse(player.interactionEnabled)
-    }
-
     func testHidingDesktopItemsReachesPlayerAndIsRememberedAcrossLaunches() throws {
         let defaults = try makeUserDefaults()
         let root = try makeTempDirectory()
-        let player = InteractionTestPlayer()
-        let model = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
+        let player = RecordingPlayer()
+        let model = AppViewModel(store:LibraryStore(testRoot:root),loginItemController:MockLoginItemController(),wallpaperPlayer:player,userDefaults:defaults)
         XCTAssertFalse(model.hideDesktopItems)
         XCTAssertFalse(player.coversDesktopItems)
 
         model.hideDesktopItems = true
         XCTAssertTrue(player.coversDesktopItems)
-        let restoredPlayer = InteractionTestPlayer()
-        let restored = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:restoredPlayer,userDefaults:defaults)
+        let restoredPlayer = RecordingPlayer()
+        let restored = AppViewModel(store:LibraryStore(testRoot:root),loginItemController:MockLoginItemController(),wallpaperPlayer:restoredPlayer,userDefaults:defaults)
         XCTAssertTrue(restored.hideDesktopItems)
         XCTAssertTrue(restoredPlayer.coversDesktopItems)
 
         restored.hideDesktopItems = false
         XCTAssertFalse(restoredPlayer.coversDesktopItems)
-        let disabled = AppViewModel(store:LibraryStore(root:root),loginItemController:MockLoginItemController(),wallpaperPlayer:InteractionTestPlayer(),userDefaults:defaults)
+        let disabled = AppViewModel(store:LibraryStore(testRoot:root),loginItemController:MockLoginItemController(),wallpaperPlayer:RecordingPlayer(),userDefaults:defaults)
         XCTAssertFalse(disabled.hideDesktopItems)
+    }
+
+    func testSettingsPresetsAndPlaylistSurviveRelaunchAndReachThePlayer() async throws {
+        let sourceRoot = try makeTempDirectory()
+        let store = LibraryStore(testRoot: try makeTempDirectory())
+        let defaults = try makeUserDefaults()
+        func launch() -> (AppViewModel, RecordingPlayer) {
+            let player = RecordingPlayer()
+            let model = AppViewModel(store: store, loginItemController: MockLoginItemController(), wallpaperPlayer: player, userDefaults: defaults)
+            return (model, player)
+        }
+        let (model, player) = launch()
+        model.scannedAssets = try ["first", "second", "third"].map { try makeScannedProject(root: sourceRoot, id: $0, title: $0) }
+        model.selectScannedAssets(["first", "second", "third"])
+        await model.importSelected().value
+        let ids = model.libraryAssets.map(\.id)
+        XCTAssertEqual(ids.count, 3)
+        let asset = try XCTUnwrap(model.libraryAssets.first)
+
+        model.updateAdjustments(for: asset) { $0.speed = 40; $0.isFlipped = true; $0.properties["glow"] = .number(0.5) }
+        XCTAssertEqual(player.adjustments[asset.id]?.speed, 40)
+        model.savePreset(named: " Slow ", for: asset)
+        model.updateAdjustments(for: asset) { $0 = WallpaperAdjustments() }
+        XCTAssertEqual(player.adjustments[asset.id], WallpaperAdjustments())
+        model.applyPreset(try XCTUnwrap(model.presets[asset.id]?.first), to: asset)
+        model.setPlaylist([ids[2], ids[0]])
+        model.savePlaylist(named: "Evening")
+
+        let (restored, restoredPlayer) = launch()
+        XCTAssertEqual(restored.adjustments(for: asset.id).speed, 40)
+        XCTAssertEqual(restoredPlayer.adjustments[asset.id]?.properties, ["glow": .number(0.5)])
+        XCTAssertEqual(restored.presets[asset.id]?.map(\.name), ["Slow"])
+        XCTAssertEqual(restored.playlist, [ids[2], ids[0]])
+        XCTAssertEqual(restored.savedPlaylists.map(\.name), ["Evening"])
+    }
+
+    func testDisplayProfileRestoresWallpaperAndAlignmentAfterRelaunch() async throws {
+        let sourceRoot = try makeTempDirectory()
+        let store = LibraryStore(testRoot: try makeTempDirectory())
+        let defaults = try makeUserDefaults()
+        func launch() -> (AppViewModel, RecordingPlayer) {
+            let player = RecordingPlayer()
+            return (AppViewModel(store: store, loginItemController: MockLoginItemController(), wallpaperPlayer: player, userDefaults: defaults), player)
+        }
+        let (model, _) = launch()
+        try XCTSkipIf(model.connectedDisplays.isEmpty, "Needs a display")
+        model.scannedAssets = try ["first", "second"].map { try makeScannedProject(root: sourceRoot, id: $0, title: $0) }
+        model.selectScannedAssets(["first", "second"])
+        await model.importSelected().value
+        let ids = model.libraryAssets.map(\.id)
+        model.selectLibraryAssets([ids[0]])
+        model.playSelected()
+        model.applySelectedDisplayMode(.stretch)
+        model.saveDisplayProfile(named: "Desk")
+        model.selectLibraryAssets([ids[1]])
+        model.playSelected()
+        model.applySelectedDisplayMode(.fit)
+
+        let (restored, player) = launch()
+        restored.applyDisplayProfile(try XCTUnwrap(restored.displayProfiles.first))
+        XCTAssertEqual(player.playedID, ids[0])
+        for display in restored.connectedDisplays {
+            XCTAssertEqual(restored.displayAssignments[display.id], DisplayWallpaperAssignment(assetID: ids[0], displayMode: .stretch, isPlaying: true))
+        }
+        restored.deleteDisplayProfile(restored.displayProfiles[0])
+        XCTAssertTrue(launch().0.displayProfiles.isEmpty)
     }
 
     func testImportSelectedImportsMultipleScannedAssets() async throws {
@@ -52,7 +97,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let first = try makeScannedProject(root: sourceRoot, id: "first", title: "First Loop")
         let second = try makeScannedProject(root: sourceRoot, id: "second", title: "Second Loop")
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let model = AppViewModel(
             store: store,
             loginItemController: MockLoginItemController(),
@@ -72,7 +117,7 @@ final class AppViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(Set(manifest.assets.map(\.id)), [first.id, second.id])
         XCTAssertEqual(model.selectedLibraryAssetIds, [first.id, second.id])
-        XCTAssertEqual(model.status, "Imported 2 projects.")
+        XCTAssertEqual(model.status, String(format: model.L("status.imported.many"), 2))
         for asset in manifest.assets {
             XCTAssertTrue(FileManager.default.fileExists(atPath: asset.projectDirectory))
             XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(asset.entrypoint)))
@@ -84,7 +129,7 @@ final class AppViewModelTests: XCTestCase {
     func testSceneVideoRenderCompletionBumpsRevisionSoLibraryRowsRefresh() throws {
         // Given
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: try makeUserDefaults()
         )
@@ -105,6 +150,9 @@ final class AppViewModelTests: XCTestCase {
             issues: []
         )
         model.libraryAssets = [scene]
+
+        SceneWallpaperContentFactory.usesBuiltInEngine = false
+        defer { SceneWallpaperContentFactory.usesBuiltInEngine = true }
 
         // Then (before any render, the row shows the "renders on first play"
         // badge because there's no cached video yet)
@@ -132,7 +180,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let asset = try makeScannedProject(root: sourceRoot, id: "one", title: "One")
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: try makeUserDefaults()
         )
@@ -150,7 +198,7 @@ final class AppViewModelTests: XCTestCase {
         // Given
         let sourceRoot = try makeTempDirectory()
         let asset = try makeScannedProject(root: sourceRoot, id: "one", title: "One")
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let model = AppViewModel(
             store: store,
             loginItemController: MockLoginItemController(),
@@ -166,7 +214,7 @@ final class AppViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(manifest.assets.isEmpty)
-        XCTAssertEqual(model.status, "Finish the current library operation first.")
+        XCTAssertEqual(model.failureMessage, model.L("status.busy"))
         XCTAssertNil(model.importProgress)
     }
 
@@ -184,7 +232,7 @@ final class AppViewModelTests: XCTestCase {
             ofItemAtPath: newer.projectDirectory
         )
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: try makeUserDefaults()
         )
@@ -222,7 +270,7 @@ final class AppViewModelTests: XCTestCase {
         let defaults = try makeUserDefaults()
         defaults.set(Date(timeIntervalSince1970: 1_700_005_000), forKey: "lastImportAt")
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -237,7 +285,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "clip.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let imported = try store.importVideoFile(video)
 
         // When
@@ -257,7 +305,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "clip.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let model = AppViewModel(
             store: store,
             loginItemController: MockLoginItemController(),
@@ -271,7 +319,7 @@ final class AppViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(manifest.assets.isEmpty)
-        XCTAssertEqual(model.status, "Finish the current library operation first.")
+        XCTAssertEqual(model.failureMessage, model.L("status.busy"))
     }
 
     func testRemoveSelectedLibraryAssetDeletesImportedCopy() throws {
@@ -279,7 +327,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "clip.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let imported = try store.importVideoFile(video)
         let model = AppViewModel(
             store: store,
@@ -305,7 +353,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "clip.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let imported = try store.importVideoFile(video)
         let model = AppViewModel(
             store: store,
@@ -322,7 +370,7 @@ final class AppViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(manifest.assets, [imported])
         XCTAssertTrue(FileManager.default.fileExists(atPath: imported.projectDirectory))
-        XCTAssertEqual(model.status, "Finish the current library operation first.")
+        XCTAssertEqual(model.failureMessage, model.L("status.busy"))
     }
 
     func testRemoveSelectedLibraryAssetsDeletesMultipleImportedCopies() throws {
@@ -332,7 +380,7 @@ final class AppViewModelTests: XCTestCase {
         let secondVideo = sourceRoot.appending(path: "second.mp4")
         FileManager.default.createFile(atPath: firstVideo.path, contents: Data([1]))
         FileManager.default.createFile(atPath: secondVideo.path, contents: Data([2]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let first = try store.importVideoFile(firstVideo)
         let second = try store.importVideoFile(secondVideo)
         let model = AppViewModel(
@@ -361,7 +409,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "keep-until-confirmed.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let imported = try store.importVideoFile(video)
         let model = AppViewModel(
             store: store,
@@ -385,7 +433,7 @@ final class AppViewModelTests: XCTestCase {
         let sourceRoot = try makeTempDirectory()
         let video = sourceRoot.appending(path: "cancel-me.mp4")
         FileManager.default.createFile(atPath: video.path, contents: Data([1]))
-        let store = LibraryStore(root: try makeTempDirectory())
+        let store = LibraryStore(testRoot: try makeTempDirectory())
         let imported = try store.importVideoFile(video)
         let model = AppViewModel(
             store: store,
@@ -404,10 +452,23 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: imported.projectDirectory))
     }
 
+    func testFailureStaysUntilDismissedOrSomethingElseHappens() throws {
+        let model = AppViewModel(store: LibraryStore(testRoot: try makeTempDirectory()),
+                                 loginItemController: MockLoginItemController(), userDefaults: try makeUserDefaults())
+        XCTAssertNil(model.failureMessage)
+        XCTAssertFalse(model.playSelected())
+        XCTAssertEqual(model.failureMessage, model.L("status.unselected"))
+        model.dismissFailure()
+        XCTAssertNil(model.failureMessage)
+        XCTAssertFalse(model.playSelected())
+        model.stopSelectedPlayback()
+        XCTAssertNil(model.failureMessage)
+    }
+
     func testRequestRemoveSelectedLibraryAssetsWithNoSelectionReportsStatus() throws {
         // Given
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: try makeUserDefaults()
         )
@@ -417,14 +478,14 @@ final class AppViewModelTests: XCTestCase {
 
         // Then
         XCTAssertNil(model.pendingLibraryRemoval)
-        XCTAssertEqual(model.status, "Select a library project first.")
+        XCTAssertEqual(model.failureMessage, model.L("status.unselected"))
     }
 
     func testLaunchAtLoginToggleRegistersLoginItem() throws {
         // Given
         let loginItems = MockLoginItemController()
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: loginItems,
             userDefaults: try makeUserDefaults()
         )
@@ -435,7 +496,7 @@ final class AppViewModelTests: XCTestCase {
         // Then
         XCTAssertTrue(loginItems.isEnabled)
         XCTAssertEqual(loginItems.requestedValues, [true])
-        XCTAssertEqual(model.status, "Workshop Wallpaper Bridge will open at login.")
+        XCTAssertEqual(model.status, model.L("status.login.on"))
     }
 
     func testLaunchAtLoginToggleRevertsWhenControllerThrows() throws {
@@ -443,7 +504,7 @@ final class AppViewModelTests: XCTestCase {
         let loginItems = MockLoginItemController()
         loginItems.error = TestError.expected
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: loginItems,
             userDefaults: try makeUserDefaults()
         )
@@ -455,25 +516,25 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertFalse(model.launchAtLogin)
         XCTAssertFalse(loginItems.isEnabled)
         XCTAssertEqual(loginItems.requestedValues, [true])
-        XCTAssertTrue(model.status.contains("Open at login could not be changed"))
+        XCTAssertTrue(model.failureMessage?.hasPrefix(String(format: model.L("status.login.failed"), "")) == true)
     }
 
     func testInitRestoresDisplayPreferences() throws {
         // Given
         let defaults = try makeUserDefaults()
         defaults.set("fill", forKey: "displayMode")
-        defaults.set(false, forKey: "autoPauseWhenCovered")
+        defaults.set(true, forKey: "autoPauseWhenCovered")
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
 
         // Then
         XCTAssertEqual(model.displayMode, .fill)
-        XCTAssertFalse(model.autoPauseWhenCovered)
+        XCTAssertEqual(model.playbackRules.focused, .pause, "The switch of earlier versions paused for any window.")
     }
 
     func testSceneAssetsFolderPersistsAndFeedsRendererResolution() throws {
@@ -491,7 +552,7 @@ final class AppViewModelTests: XCTestCase {
             SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL = previousDefaultAssetsDirectory
         }
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -530,7 +591,7 @@ final class AppViewModelTests: XCTestCase {
             SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL = previousDefaultAssetsDirectory
         }
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -565,7 +626,7 @@ final class AppViewModelTests: XCTestCase {
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -595,7 +656,7 @@ final class AppViewModelTests: XCTestCase {
             SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL = previousDefaultAssetsDirectory
         }
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -627,7 +688,7 @@ final class AppViewModelTests: XCTestCase {
             SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL = previousDefaultAssetsDirectory
         }
         _ = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -643,19 +704,19 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(resolved?.path, envAssetsDirectory.path)
     }
 
-    func testInitDefaultsToContinuousPlayback() throws {
+    func testWallpapersRestOnlyBehindWindowsThatFillTheScreenAtFirst() throws {
         // Given
         let defaults = try makeUserDefaults()
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
 
         // Then
-        XCTAssertFalse(model.autoPauseWhenCovered)
+        XCTAssertEqual(model.playbackRules, PlaybackRules(focused: .run, maximized: .pause, fullscreen: .pause, audio: .run, asleep: .stop))
     }
 
     func testInitDefaultsToDisabledWallpaperAudioAtHalfVolume() throws {
@@ -664,7 +725,7 @@ final class AppViewModelTests: XCTestCase {
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -679,7 +740,7 @@ final class AppViewModelTests: XCTestCase {
         // Given
         let defaults = try makeUserDefaults()
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -694,7 +755,7 @@ final class AppViewModelTests: XCTestCase {
 
         // And: a freshly constructed view model restores them.
         let restored = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -702,11 +763,26 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(restored.wallpaperAudioVolume, 0.85, accuracy: 0.0001)
     }
 
+    func testQualityPersistsAcrossRestartsAndReachesTheEngine() throws {
+        defer { RenderQuality.current = RenderQuality() }
+        let defaults = try makeUserDefaults()
+        defaults.set("ultra", forKey: "scenePostProcessing")
+        func start() throws -> AppViewModel {
+            AppViewModel(store: LibraryStore(testRoot: try makeTempDirectory()), loginItemController: MockLoginItemController(), userDefaults: defaults)
+        }
+        let model = try start()
+        XCTAssertEqual(model.renderQuality, RenderQuality(processing: .ultra), "Chosen in an earlier version.")
+        model.renderQuality = RenderQuality.Preset.low.quality
+        RenderQuality.current = RenderQuality()
+        XCTAssertEqual(try start().renderQuality, RenderQuality.Preset.low.quality)
+        XCTAssertEqual(RenderQuality.current, RenderQuality.Preset.low.quality)
+    }
+
     func testLanguagePreferencePersistsAcrossRestarts() throws {
         // Given
         let defaults = try makeUserDefaults()
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -720,7 +796,7 @@ final class AppViewModelTests: XCTestCase {
 
         // And: a freshly constructed view model restores it.
         let restored = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -730,7 +806,7 @@ final class AppViewModelTests: XCTestCase {
     func testLocalizedStringResolvesDifferentlyByLanguage() throws {
         // Given
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: try makeUserDefaults()
         )
@@ -744,16 +820,16 @@ final class AppViewModelTests: XCTestCase {
         let chinese = model.L("tab.library")
 
         // Then
-        XCTAssertEqual(english, "My Wallpapers")
-        XCTAssertEqual(korean, "내 배경화면")
-        XCTAssertEqual(chinese, "我的壁纸")
+        XCTAssertEqual(english, "Installed")
+        XCTAssertEqual(korean, "설치됨")
+        XCTAssertEqual(chinese, "已安装")
         XCTAssertNotEqual(english, korean)
         XCTAssertNotEqual(english, chinese)
 
         model.language = .simplifiedChinese
-        XCTAssertEqual(model.L("menu.openSettings"), "打开设置")
+        XCTAssertEqual(model.L("menu.changeWallpaper"), "更换壁纸")
         XCTAssertEqual(model.L("menu.quit"), "退出")
-        XCTAssertEqual(model.L("menu.stopPlayback"), "停止播放")
+        XCTAssertEqual(model.L("menu.pause"), "暂停")
     }
 
     func testInitRestoresLockScreenAnimationPreferenceWithoutInstalling() throws {
@@ -764,7 +840,7 @@ final class AppViewModelTests: XCTestCase {
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             lockScreenAnimationController: lockScreen,
             userDefaults: defaults
@@ -780,7 +856,7 @@ final class AppViewModelTests: XCTestCase {
         let defaults = try makeUserDefaults()
         let lockScreen = MockLockScreenAnimationController()
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             lockScreenAnimationController: lockScreen,
             userDefaults: defaults
@@ -792,7 +868,7 @@ final class AppViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(lockScreen.enabledRequests, [true])
         XCTAssertTrue(defaults.bool(forKey: "lockScreenAnimationEnabled"))
-        XCTAssertTrue(model.status.contains("Installed and selected"))
+        XCTAssertEqual(model.status, model.L("status.saver.installed"))
     }
 
     func testInitRestoresAutomaticUpdatePreference() throws {
@@ -802,7 +878,7 @@ final class AppViewModelTests: XCTestCase {
 
         // When
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             userDefaults: defaults
         )
@@ -822,7 +898,7 @@ final class AppViewModelTests: XCTestCase {
         let checker = MockUpdateChecker(result: .updateAvailable(update))
         let opener = MockUpdateURLOpener()
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             updateChecker: checker,
             updateURLOpener: opener,
@@ -837,20 +913,20 @@ final class AppViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(checker.requestedVersions, ["1.1.0"])
         XCTAssertEqual(model.availableUpdate, update)
-        XCTAssertEqual(model.updateAlert?.title, "Update Available")
+        XCTAssertEqual(model.updateAlert?.title, model.L("update.alert.available"))
         XCTAssertEqual(
             model.updateAlert?.message,
-            "Workshop Wallpaper Bridge 1.2.0 is available. Click Download Update to download the latest DMG."
+            String(format: model.L("status.update.available"), "1.2.0")
         )
         XCTAssertEqual(opener.openedURLs, [try XCTUnwrap(update.downloadURL)])
-        XCTAssertEqual(model.status, "Opened Workshop Wallpaper Bridge 1.2.0 update.")
+        XCTAssertEqual(model.status, String(format: model.L("status.update.opened"), "1.2.0"))
     }
 
     func testManualUpdateCheckReportsUpToDateAndClearsAvailableUpdate() async throws {
         // Given
         let checker = MockUpdateChecker(result: .upToDate(currentVersion: "1.1.0", latestVersion: "1.1.0"))
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             updateChecker: checker,
             currentVersionProvider: { "1.1.0" },
@@ -862,11 +938,11 @@ final class AppViewModelTests: XCTestCase {
 
         // Then
         XCTAssertNil(model.availableUpdate)
-        XCTAssertEqual(model.status, "Workshop Wallpaper Bridge is up to date (1.1.0).")
-        XCTAssertEqual(model.updateAlert?.title, "Already Up to Date")
+        XCTAssertEqual(model.status, String(format: model.L("status.update.latest"), "1.1.0"))
+        XCTAssertEqual(model.updateAlert?.title, model.L("update.alert.latest"))
         XCTAssertEqual(
             model.updateAlert?.message,
-            "Workshop Wallpaper Bridge 1.1.0 is already the latest version."
+            String(format: model.L("status.update.latest"), "1.1.0")
         )
     }
 
@@ -874,7 +950,7 @@ final class AppViewModelTests: XCTestCase {
         // Given
         let checker = MockUpdateChecker(error: LocalizedTestError.expected)
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             updateChecker: checker,
             currentVersionProvider: { "1.1.0" },
@@ -885,8 +961,8 @@ final class AppViewModelTests: XCTestCase {
         await model.checkForUpdatesNow()
 
         // Then
-        XCTAssertEqual(model.status, "Update check failed: Expected update error.")
-        XCTAssertEqual(model.updateAlert?.title, "Update Check Failed")
+        XCTAssertEqual(model.status, String(format: model.L("status.update.failed"), "Expected update error."))
+        XCTAssertEqual(model.updateAlert?.title, model.L("update.alert.failed"))
         XCTAssertEqual(model.updateAlert?.message, "Expected update error.")
     }
 
@@ -899,7 +975,7 @@ final class AppViewModelTests: XCTestCase {
             result: .upToDate(currentVersion: "1.1.0", latestVersion: "1.1.0")
         )
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             updateChecker: checker,
             currentVersionProvider: { "1.1.0" },
@@ -922,7 +998,7 @@ final class AppViewModelTests: XCTestCase {
             result: .upToDate(currentVersion: "1.1.0", latestVersion: "1.1.0")
         )
         let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
+            store: LibraryStore(testRoot: try makeTempDirectory()),
             loginItemController: MockLoginItemController(),
             updateChecker: checker,
             currentVersionProvider: { "1.1.0" },
@@ -934,23 +1010,6 @@ final class AppViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(checker.requestedVersions.isEmpty)
-    }
-
-    func testStopPlaybackClearsLastPlayedWallpaperPreference() throws {
-        // Given
-        let defaults = try makeUserDefaults()
-        defaults.set("last-wallpaper", forKey: "lastPlayedAssetId")
-        let model = AppViewModel(
-            store: LibraryStore(root: try makeTempDirectory()),
-            loginItemController: MockLoginItemController(),
-            userDefaults: defaults
-        )
-
-        // When
-        model.stopPlayback()
-
-        // Then
-        XCTAssertNil(defaults.string(forKey: "lastPlayedAssetId"))
     }
 
     private func makeTempDirectory() throws -> URL {
@@ -1094,16 +1153,16 @@ private final class MockUpdateURLOpener: UpdateURLOpening {
 }
 
 @MainActor
-private final class InteractionTestPlayer: WallpaperPlaying {
-    var interactionEnabled=false
+private final class RecordingPlayer: WallpaperPlaying {
     var coversDesktopItems=false
     var playedID: String?
-    func play(asset:WallpaperAsset,autoPauseWhenCovered:Bool,displayMode:WallpaperDisplayMode,audioEnabled:Bool?,audioVolume:Double?) throws { playedID=asset.id }
-    func setInteractionEnabled(_ enabled:Bool) { interactionEnabled=enabled }
+    var adjustments: [WallpaperAsset.ID: WallpaperAdjustments] = [:]
+    func setAdjustments(_ value: WallpaperAdjustments, for asset: WallpaperAsset) { adjustments[asset.id] = value }
+    func play(asset:WallpaperAsset,displayMode:WallpaperDisplayMode,audioEnabled:Bool?,audioVolume:Double?) throws { playedID=asset.id }
     func setCoversDesktopItems(_ covers:Bool) { coversDesktopItems=covers }
     func stop() {}
     func setDisplayMode(_ mode:WallpaperDisplayMode) {}
-    func setAutoPauseWhenCovered(_ enabled:Bool) {}
+
 }
 
 private enum TestError: Error {

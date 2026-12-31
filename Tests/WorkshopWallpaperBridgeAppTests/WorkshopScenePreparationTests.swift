@@ -76,6 +76,69 @@ final class WorkshopScenePreparationTests: XCTestCase {
         try await SceneWallpaperContentFactory.prepare(asset: fixture.asset, frame: frame) { _ in }
     }
 
+    func testChangingSettingsDuringARenderDoesNotStartASecondOne() async throws {
+        let fixture = try PreparationFixture()
+        defer { fixture.cleanUp() }
+        fixture.installTools()
+        let directory = fixture.asset.projectDirectory
+        defer { WallpaperPropertyOverrides.shared.set([:], projectDirectory: directory) }
+        var release: CheckedContinuation<Void, Never>?
+        var rendered: [SceneVideoRenderConfiguration] = []
+        let started = expectation(description: "Render started")
+        SceneWallpaperContentFactory.renderVideo = { config, _, _ in
+            rendered.append(config)
+            await withCheckedContinuation { release = $0; started.fulfill() }
+            let output = SceneVideoCache.cachedVideoURL(assetId: config.assetId)
+            try Data([1]).write(to: output)
+            return output
+        }
+        WallpaperPropertyOverrides.shared.set(["a": .number(1)], projectDirectory: directory)
+        try show(fixture)
+        await fulfillment(of: [started], timeout: 2)
+        WallpaperPropertyOverrides.shared.set(["a": .number(2)], projectDirectory: directory)
+        try show(fixture)
+        XCTAssertEqual(rendered.map(\.properties), [["a": .number(1)]])
+        release?.resume()
+        let ended = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            MainActor.assumeIsolated { !SceneWallpaperContentFactory.isRendering(assetID: "prepared-scene") }
+        }, object: nil)
+        await fulfillment(of: [ended], timeout: 3)
+        XCTAssertEqual(rendered.count, 1)
+    }
+
+    private func show(_ fixture: PreparationFixture) throws {
+        _ = try SceneWallpaperContentFactory.makeSceneContentView(asset: fixture.asset, url: fixture.scene,
+            previewURL: fixture.preview, frame: frame, displayMode: .fill)
+    }
+
+    func testOnlyOldAbandonedRecordingsAreRemoved() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "wwb-abandoned-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        for (name, hours) in [("wwb-scene-render-old", 7.0), ("wwb-scene-render-new", 1), ("other", 7)] {
+            let folder = root.appending(path: name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-hours * 3600)], ofItemAtPath: folder.path)
+        }
+        SceneVideoRenderer.removeAbandonedRecordings(in: root, now: now)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["other", "wwb-scene-render-new"])
+    }
+
+    func testOnlyTheNewestVideoWithChangedSettingsIsKept() throws {
+        let fixture = try PreparationFixture()
+        defer { fixture.cleanUp() }
+        let id = fixture.asset.id
+        let names = [id, id + "-pa1", id + "-pb2", id + "-media-v4", id + "-playground", id + "0-pa1"]
+        for (index, name) in names.enumerated() {
+            let url = SceneVideoCache.cachedVideoURL(assetId: name)
+            try Data([1]).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1000 + index))], ofItemAtPath: url.path)
+        }
+        SceneVideoCache.removeOldPropertyVideos(assetID: id)
+        let left = names.filter { FileManager.default.fileExists(atPath: SceneVideoCache.cachedVideoURL(assetId: $0).path) }
+        XCTAssertEqual(left, names.filter { $0 != id + "-pa1" })
+    }
+
     func testMediaPreparationUsesExcludedBackdropCacheAndAuthoredCanvas() async throws {
         let fixture = try PreparationFixture(sceneJSON: #"{"general":{"bloom":true,"orthogonalprojection":{"width":800,"height":600}},"objects":[{"id":7,"text":{"value":"Track","script":"export function mediaPropertiesChanged(event) {}"},"origin":"400 300 0","size":"200 80"}]}"#)
         defer { fixture.cleanUp() }
@@ -266,11 +329,11 @@ private struct PreparationLoginItem: LoginItemManaging {
 @MainActor
 private final class PreparationPlayer: WallpaperPlaying {
     var played: [String] = []
-    func play(asset: WallpaperAsset, autoPauseWhenCovered: Bool, displayMode: WallpaperDisplayMode,
+    func play(asset: WallpaperAsset, displayMode: WallpaperDisplayMode,
               audioEnabled: Bool?, audioVolume: Double?) throws { played.append(asset.id) }
     func stop() {}
     func setDisplayMode(_ mode: WallpaperDisplayMode) {}
-    func setAutoPauseWhenCovered(_ enabled: Bool) {}
+
 }
 
 @MainActor

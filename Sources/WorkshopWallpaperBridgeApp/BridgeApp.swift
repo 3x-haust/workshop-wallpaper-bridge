@@ -29,7 +29,11 @@ struct WorkshopWallpaperBridgeApplication: App {
 }
 
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+    #if DEBUG
+    private let instanceLock = DevSession.lockPath.map(AppInstanceLock.init(lockPath:)) ?? AppInstanceLock()
+    #else
     private let instanceLock = AppInstanceLock()
+    #endif
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         guard instanceLock.acquire() else {
@@ -40,10 +44,19 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        Task.detached(priority: .background) { SceneVideoRenderer.removeAbandonedRecordings() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // macOS's own picture comes back once the person quits; at a restart the still stays until the wallpaper plays again.
+        let reason = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        guard reason == nil, SystemWallpaperMode.isAvailable else { return }
+        let mode = SystemWallpaperMode()
+        if !mode.shownPictures().isEmpty { try? mode.restore() }
     }
 
     func applicationDidHide(_ notification: Notification) {

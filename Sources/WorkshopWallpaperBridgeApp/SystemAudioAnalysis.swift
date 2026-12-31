@@ -8,43 +8,117 @@ import AVFoundation
 struct WallpaperAudioSpectrum: Sendable {
     var left = Array(repeating: Float(0), count: 64)
     var right = Array(repeating: Float(0), count: 64)
+    /// The loudest sample there was, from nothing to one.
+    var peak: Float = 0
 }
 
-/// The FFT is confined to the capture output queue. Band layout and gain are a
-/// compatibility approximation; they have not been calibrated to Windows.
+/// Turns sound into 64 bands for each side. The lower half has a band for every step of 23 Hz, higher ones grow wider and wider, and
+/// treble counts for more than bass. Confined to the capture output queue.
 final class WallpaperSpectrumAnalyzer {
-    static let frameCount = 2048
-    private let transform = vDSP.DFT(count: frameCount, direction: .forward, transformType: .complexComplex, ofType: Float.self)!
-    private var leftSamples: [Float] = []
-    private var rightSamples: [Float] = []
-    private let window: [Float] = (0..<frameCount).map { Float(0.5 - 0.5 * cos(2 * .pi * Double($0) / Double(frameCount - 1))) }
+    /// What depends on the sample rate: how many samples make one picture of the sound, and the turns that move a Fourier transform
+    /// of any length into one of a power of two.
+    private struct Shape {
+        let rate: Double, length: Int, fresh: Int, size: Int
+        let turns: [DSPComplex], kernel: (real: [Float], imaginary: [Float])
+        let forward: vDSP.DiscreteFourierTransform<Float>, backward: vDSP.DiscreteFourierTransform<Float>
+
+        init?(_ rate: Double) {
+            self.rate = rate
+            length = Int(max(1, rate / 44_100) * 1920)
+            fresh = Int(Double(length) - Double(length) / 3)
+            var size = 2048
+            while size < fresh + bins + 1 { size *= 2 }
+            self.size = size
+            let length = length
+            turns = (0..<max(fresh, bins + 1)).map { index in
+                let angle = -Double.pi * Double(index * index % (2 * length)) / Double(length)
+                return DSPComplex(real: Float(cos(angle)), imag: Float(sin(angle)))
+            }
+            var real = [Float](repeating: 0, count: size), imaginary = real
+            for (index, turn) in turns.enumerated() {
+                if index <= bins { real[index] = turn.real; imaginary[index] = -turn.imag }
+                if index > 0, index < fresh { real[size - index] = turn.real; imaginary[size - index] = -turn.imag }
+            }
+            guard let forward = try? vDSP.DiscreteFourierTransform(count: size, direction: .forward, transformType: .complexComplex, ofType: Float.self),
+                  let backward = try? vDSP.DiscreteFourierTransform(count: size, direction: .inverse, transformType: .complexComplex, ofType: Float.self) else { return nil }
+            self.forward = forward; self.backward = backward
+            kernel = forward.transform(real: real, imaginary: imaginary)
+        }
+
+        func magnitudes(_ samples: ArraySlice<Float>) -> [Float] {
+            var real = [Float](repeating: 0, count: size), imaginary = real
+            for (index, sample) in samples.enumerated() { real[index] = sample * turns[index].real; imaginary[index] = sample * turns[index].imag }
+            var sum = forward.transform(real: real, imaginary: imaginary)
+            for index in 0..<size {
+                let a = sum.real[index], b = sum.imaginary[index], c = kernel.real[index], d = kernel.imaginary[index]
+                sum.real[index] = a * c - b * d; sum.imaginary[index] = a * d + b * c
+            }
+            let result = backward.transform(real: sum.real, imaginary: sum.imaginary)
+            return (0...bins).map { hypotf(result.real[$0], result.imaginary[$0]) / Float(size) }
+        }
+    }
+
+    private static let bins = 640
+    /// The band of every frequency but the first, and how much it counts.
+    private static let places: [(band: Int, weight: Float)] = {
+        var band = 0
+        return (0..<bins).map { index in
+            let part = Double(index) / Double(bins - 1)
+            band = min(band + 1, Int(pow(part, 0.25) * 64) % 64)
+            return (band, Float((0.501 - cos(.pi * part) * 0.499).squareRoot()))
+        }
+    }()
+    private var shape: Shape?
+    private var leftSamples: [Float] = [], rightSamples: [Float] = []
 
     func append(left: [Float], right: [Float], sampleRate: Double) -> WallpaperAudioSpectrum? {
-        guard sampleRate.isFinite, sampleRate > 0, left.count == right.count else { return nil }
-        leftSamples.append(contentsOf: left.suffix(Self.frameCount))
-        rightSamples.append(contentsOf: right.suffix(Self.frameCount))
-        guard leftSamples.count >= Self.frameCount else { return nil }
-        leftSamples = Array(leftSamples.suffix(Self.frameCount))
-        rightSamples = Array(rightSamples.suffix(Self.frameCount))
-        let result = WallpaperAudioSpectrum(left: bands(leftSamples, sampleRate: sampleRate), right: bands(rightSamples, sampleRate: sampleRate))
-        leftSamples.removeAll(keepingCapacity: true)
-        rightSamples.removeAll(keepingCapacity: true)
+        guard sampleRate.isFinite, (1000...1_000_000).contains(sampleRate), left.count == right.count else { return nil }
+        if shape?.rate != sampleRate { shape = Shape(sampleRate); leftSamples = []; rightSamples = [] }
+        guard let shape else { return nil }
+        // Sound comes in hundredths of a second. What is left over of the one that fills the picture is not heard.
+        let packet = max(1, Int(sampleRate / 100))
+        var result: WallpaperAudioSpectrum?
+        for start in stride(from: 0, to: left.count, by: packet) {
+            let part = start..<min(start + packet, left.count)
+            leftSamples += left[part]; rightSamples += right[part]
+            guard leftSamples.count >= shape.fresh else { continue }
+            let own = leftSamples.prefix(shape.fresh), other = rightSamples.prefix(shape.fresh)
+            result = WallpaperAudioSpectrum(left: bands(own, shape), right: bands(other, shape), peak: max(Self.peak(own), Self.peak(other)))
+            leftSamples.removeAll(keepingCapacity: true); rightSamples.removeAll(keepingCapacity: true)
+        }
         return result
     }
 
-    private func bands(_ samples: [Float], sampleRate: Double) -> [Float] {
-        let real = zip(samples, window).map { $0.isFinite ? $0 * $1 : 0 }
-        let fft = transform.transform(inputReal: real, inputImaginary: Array(repeating: 0, count: Self.frameCount))
-        let high = min(20_000, sampleRate / 2)
-        return (0..<64).map { band in
-            let lowFrequency = 20 * pow(high / 20, Double(band) / 64)
-            let highFrequency = 20 * pow(high / 20, Double(band + 1) / 64)
-            let first = max(1, min(Self.frameCount / 2 - 1, Int(lowFrequency * Double(Self.frameCount) / sampleRate)))
-            let last = max(first, min(Self.frameCount / 2 - 1, Int(highFrequency * Double(Self.frameCount) / sampleRate)))
-            var peak: Float = 0
-            for i in first...last { peak = max(peak, hypotf(fft.real[i], fft.imaginary[i])) }
-            return min(1, peak * 4 / Float(Self.frameCount))
+    private static func peak(_ samples: ArraySlice<Float>) -> Float { samples.reduce(0) { $1.isFinite ? max($0, abs($1)) : $0 } }
+
+    private func bands(_ samples: ArraySlice<Float>, _ shape: Shape) -> [Float] {
+        let found = shape.magnitudes(samples), gain = Float(127 * 0.001 * Double(Self.bins) / Double(shape.length / 2))
+        var bands = [Float](repeating: 0, count: 64)
+        for (index, place) in Self.places.enumerated() where found[index + 1].isFinite { bands[place.band] = max(bands[place.band], found[index + 1] * place.weight * gain) }
+        return bands
+    }
+}
+
+/// Follows the sound from picture to picture. Every eighth of the bands is measured against how loud it has been lately, so quiet music
+/// moves as much as loud music, and nothing jumps.
+struct WallpaperSpectrumLevels {
+    private var usual = [Float](repeating: 0, count: 16), smooth = [Float](repeating: 0, count: 128), shown = [Float](repeating: 0, count: 128)
+
+    mutating func follow(_ spectrum: WallpaperAudioSpectrum, _ seconds: Double) -> WallpaperAudioSpectrum {
+        let raw = spectrum.left + spectrum.right, seconds = Float(min(0.1, max(0, seconds)))
+        guard raw.count == 128, let most = raw.max(), most >= 0.0001 else { return WallpaperAudioSpectrum() }
+        if usual[0] <= 0.0001 { usual = [Float](repeating: 1, count: 16) }
+        for group in 0..<16 {
+            let bands = group * 8..<group * 8 + 8, missing = max(most * 0.333, raw[bands].max()!) - usual[group]
+            // Getting used to louder sound goes twice as fast as getting used to silence.
+            if abs(missing) > 0.0001 { usual[group] += min(abs(missing), min(1, seconds)) * (missing > 0 ? 1 : -0.5) } else { usual[group] += missing }
+            for band in bands {
+                smooth[band] += (raw[band] / max(0.001, usual[group]) - smooth[band]) * min(1, 20 * seconds)
+                let reach = min(1, 40 * seconds)
+                shown[band] += min(reach, max(-reach, smooth[band] - shown[band]))
+            }
         }
+        return WallpaperAudioSpectrum(left: Array(shown[..<64]), right: Array(shown[64...]), peak: spectrum.peak)
     }
 }
 
@@ -104,6 +178,7 @@ final class SystemAudioAnalysis: ObservableObject {
     @Published private(set) var needsPermission = false
     private(set) var spectrum = WallpaperAudioSpectrum()
     private var lastSample = Date.distantPast
+    private var levels = WallpaperSpectrumLevels(), shown = WallpaperAudioSpectrum(), lastLook = Date.distantPast
     private var desired = false
     private var granted: Bool
     private var requestedPermission = false
@@ -136,9 +211,18 @@ final class SystemAudioAnalysis: ObservableObject {
         granted = permissionCheck()
     }
 
+    /// What there is to hear, as wallpapers get it. Pictures drawn at the same time all get the same.
     var currentSpectrum: WallpaperAudioSpectrum {
-        Date().timeIntervalSince(lastSample) < 0.3 ? spectrum : WallpaperAudioSpectrum()
+        let now = Date(), passed = now.timeIntervalSince(lastLook)
+        guard passed > 0.002 || passed < 0 else { return shown }
+        lastLook = now
+        shown = levels.follow(heardLately ? spectrum : WallpaperAudioSpectrum(), passed)
+        return shown
     }
+
+    /// How loud the loudest sample was a moment ago.
+    var currentPeak: Float { heardLately ? spectrum.peak : 0 }
+    private var heardLately: Bool { Date().timeIntervalSince(lastSample) < 1 }
 
     func acquire() -> UUID {
         let id = UUID(), wasEmpty = consumers.isEmpty
@@ -151,6 +235,8 @@ final class SystemAudioAnalysis: ObservableObject {
         guard consumers.remove(id) != nil else { return }
         if consumers.isEmpty { reconcile() }
     }
+
+    var isListening: Bool { desired && granted }
 
     func setEnabled(_ enabled: Bool) {
         guard desired != enabled else { refreshPermission(); return }
@@ -207,7 +293,7 @@ final class SystemAudioAnalysis: ObservableObject {
     private func reconcile() {
         generation += 1
         let token = generation, previous = transition
-        spectrum = WallpaperAudioSpectrum(); lastSample = .distantPast
+        spectrum = WallpaperAudioSpectrum(); shown = spectrum; levels = .init(); lastSample = .distantPast
         needsPermission = desired && !granted
         if !captureFailed || !desired || needsPermission { status = "" }
         transition = Task { [weak self] in

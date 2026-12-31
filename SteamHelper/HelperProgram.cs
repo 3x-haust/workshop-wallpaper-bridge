@@ -25,7 +25,8 @@ internal static class HelperProgram
         if (args.Length != 2 || args[0] != "--data-directory") return 2;
         try { AccountSettingsStore.LoadFromFile(args[1]); }
         catch (HelperFailure error) { storageError = error; }
-        ContentDownloader.Config = new DownloadConfig { RememberPassword = true, MaxDownloads = 4, VerifyAll = true };
+        // Steam ends the older of two connections that share an ID, as another copy of the app would.
+        ContentDownloader.Config = new DownloadConfig { RememberPassword = true, MaxDownloads = 4, VerifyAll = true, LoginID = (uint)Random.Shared.Next(1, int.MaxValue) };
         while (await input.ReadLineAsync() is { } line)
         {
             string id = "";
@@ -93,7 +94,12 @@ internal static class HelperProgram
                 case "search":
                     RequireLogin();
                     var searchRequest = BuildSearchRequest(request);
-                    var results = await ContentDownloader.Session.Search(searchRequest);
+                    var list = OptionalText(request, "list", "");
+                    if (list.Length != 0 && !WorkshopPeople.Lists.ContainsKey(list)) throw new HelperFailure("invalidRequest");
+                    var results = list.Length == 0
+                        ? await ContentDownloader.Session.Search(searchRequest)
+                        : await WorkshopPeople.List(ContentDownloader.Session.steamClient, WorkshopPeople.BuildListRequest(
+                            list, (int)searchRequest.page, ContentDownloader.Session.steamClient.SteamID, searchRequest));
                     RequireLogin();
                     EmitSearchResults(id, results, (int)searchRequest.page);
                     break;
@@ -106,8 +112,9 @@ internal static class HelperProgram
                     WorkshopItem.Validate(details);
                     if (command == "details")
                     {
+                        var item = await WorkshopPeople.About(ContentDownloader.Session.steamClient, WorkshopItem.From(details));
                         RequireLogin();
-                        Emit(id, "detail", new { item = WorkshopItem.From(details) });
+                        Emit(id, "detail", new { item });
                         break;
                     }
                     var directory = Text(request, "directory");
@@ -137,12 +144,13 @@ internal static class HelperProgram
     {
         var query = Text(request, "query");
         if (query.Length > 512 || !request.TryGetProperty("page", out var pageValue) || pageValue.ValueKind != JsonValueKind.Number || !pageValue.TryGetInt32(out var page) || page < 1) throw new HelperFailure("invalidRequest");
-        var queryType = OptionalText(request, "sort", "popular") switch
+        var sort = OptionalText(request, "sort", "popular");
+        var queryType = sort switch
         {
             "popular" => EPublishedFileQueryType.RankedByTrend,
             "recent" => EPublishedFileQueryType.RankedByPublicationDate,
             "rated" => EPublishedFileQueryType.RankedByVote,
-            _ => throw new HelperFailure("invalidRequest"),
+            _ => WorkshopPeople.Sorts.TryGetValue(sort, out var people) ? people : throw new HelperFailure("invalidRequest"),
         };
         var kindTag = OptionalText(request, "kind", "all") switch
         {

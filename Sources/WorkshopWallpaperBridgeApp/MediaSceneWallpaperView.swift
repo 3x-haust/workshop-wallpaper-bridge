@@ -5,7 +5,7 @@ import WorkshopWallpaperCore
 
 @MainActor
 final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, WallpaperContentPreparing, PausableWallpaperContent,
-    DisplayModeUpdatableContent, AudioControllableWallpaperContent {
+    DisplayModeUpdatableContent, AudioControllableWallpaperContent, AdjustableWallpaperContent {
     let background: VideoWallpaperView
     let plan: SceneMediaOverlayPlan
     private let overlay = CALayer()
@@ -16,6 +16,10 @@ final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, Wallpape
     private var closed = false
     private var suspended = false
     private var elapsed: Double = 0
+    private var speed = 1.0
+    private var placement = WallpaperPlacement()
+    /// The recorded background already has the display's shape, so only `free` lays it out differently.
+    private var displayMode = WallpaperDisplayMode.fill
     private var previousTick = ProcessInfo.processInfo.systemUptime
     private var cursorPressed = false
     private var cursorEvents: [[String: Any]] = []
@@ -113,11 +117,11 @@ final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, Wallpape
         applyValues(); layoutOverlay(); resume()
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-    override func hitTest(_ point: NSPoint) -> NSView? { window?.ignoresMouseEvents == false && bounds.contains(point) ? self : nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { receivesClicks && bounds.contains(point) ? self : nil }
     override func mouseDown(with event: NSEvent) { recordCursorEvent(event, down: true) }
     override func mouseUp(with event: NSEvent) { recordCursorEvent(event, down: false) }
     private func recordCursorEvent(_ event: NSEvent, down: Bool) {
-        guard !closed, !suspended, window?.ignoresMouseEvents == false else { return }
+        guard !closed, !suspended, receivesClicks else { return }
         cursorPressed = down
         let local = convert(event.locationInWindow, from: nil), world = overlay.convert(local, from: layer)
         if cursorEvents.count < 64 {
@@ -131,7 +135,7 @@ final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, Wallpape
 
     private func layoutOverlay() {
         background.frame = bounds
-        let frame = WallpaperContentLayout.scaledContentFrame(for: plan.canvas, in: bounds, displayMode: .fill)
+        let frame = WallpaperContentLayout.scaledContentFrame(for: plan.canvas, in: bounds, displayMode: displayMode, placement: placement, pixelScale: window?.backingScaleFactor ?? 1)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         WallpaperLayerScale.update(layer, scale: window?.backingScaleFactor ?? 1)
         overlay.bounds = CGRect(origin: .zero, size: plan.canvas)
@@ -150,11 +154,11 @@ final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, Wallpape
     func tick() {
         guard !closed, !suspended else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        let dt = min(0.1,max(0,now-previousTick)); previousTick = now; elapsed += dt
+        let dt = min(0.1,max(0,now-previousTick)); previousTick = now; elapsed += dt * speed
         let media = mediaProvider(), audio = audioProvider()
-        let local = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) } ?? .zero
+        let local = pointerLocation ?? .zero
         let world = overlay.convert(local, from: layer), scale = window?.backingScaleFactor ?? 1
-        if window?.ignoresMouseEvents != false { cursorPressed = false; cursorEvents = [] }
+        if !receivesClicks { cursorPressed = false; cursorEvents = [] }
         let accepted = session.advance(frame: ["time":elapsed,"now":Date().timeIntervalSince1970*1000,
                                 "screen":[bounds.width * scale,bounds.height * scale],"media":media.frame(),
                                 "cursor": [Double(world.x), Double(world.y), 0],
@@ -338,7 +342,17 @@ final class MediaSceneWallpaperView: NSView, WallpaperContentLifecycle, Wallpape
         if let mediaConsumer { MusicMetadataSource.shared.release(mediaConsumer) }; mediaConsumer = nil
         if let audioConsumer { SystemAudioAnalysis.shared.release(audioConsumer) }; audioConsumer = nil
     }
-    func setDisplayMode(_ mode: WallpaperDisplayMode) { layoutOverlay() }
+    func setDisplayMode(_ mode: WallpaperDisplayMode) {
+        displayMode = mode == .free ? .free : .fill
+        background.setDisplayMode(displayMode)
+        layoutOverlay()
+    }
+    func applyAdjustments(_ adjustments: WallpaperAdjustments) {
+        speed = adjustments.speed / 100
+        placement = adjustments.placement
+        background.applyAdjustments(adjustments)
+        layoutOverlay()
+    }
     func setAudioEnabled(_ enabled: Bool, volume: Double) { background.setAudioEnabled(enabled, volume: volume) }
     func whenReady(_ completion: @escaping (Result<Void, Error>) -> Void) { background.whenReady(completion) }
     func prepareForClose() { closed = true; stopInputs(); session.close(); background.prepareForClose() }

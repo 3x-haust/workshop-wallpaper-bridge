@@ -22,6 +22,7 @@ struct SceneVideoRenderConfiguration: Sendable {
     // don't need to supply it; when nil, the render is silent as before.
     let sceneURL: URL?
     let excludedObjectIDs: [Int]
+    let properties: [String: WallpaperPropertyValue]
 
     init(
         assetId: String,
@@ -36,7 +37,8 @@ struct SceneVideoRenderConfiguration: Sendable {
         // render, which the rendering-progress status message covers.
         seconds: Int = 20,
         sceneURL: URL? = nil,
-        excludedObjectIDs: [Int] = []
+        excludedObjectIDs: [Int] = [],
+        properties: [String: WallpaperPropertyValue] = [:]
     ) {
         self.assetId = assetId
         self.projectDirectory = projectDirectory
@@ -46,7 +48,14 @@ struct SceneVideoRenderConfiguration: Sendable {
         self.fps = fps
         self.seconds = seconds
         self.sceneURL = sceneURL
+        self.properties = properties
         self.excludedObjectIDs = Array(Set(excludedObjectIDs.prefix(256))).sorted()
+    }
+}
+
+extension SceneVideoRenderConfiguration {
+    var propertyArguments: [String] {
+        properties.sorted { $0.key < $1.key }.flatMap { ["--set-property", "\($0.key)=\($0.value.argument)"] }
     }
 }
 
@@ -180,6 +189,44 @@ enum SceneVideoCache {
         return isFresh(cacheURL: url, sourceURL: sourceURL) ? url : nil
     }
 
+    /// What the lock screen and the system wallpaper play for a scene: the separate renderer's film when there is one,
+    /// otherwise the built-in engine's.
+    static func playableVideoURL(assetID: String, propertySuffix: String, sourceURL: URL) -> URL? {
+        [assetID + propertySuffix, engineRecordingID(assetID: assetID, propertySuffix: propertySuffix), assetID]
+            .lazy.compactMap { freshCachedVideoURL(assetId: $0, sourceURL: sourceURL) }.first
+    }
+
+    static func engineRecordingID(assetID: String, propertySuffix: String) -> String { assetID + "-film" + propertySuffix }
+
+    /// Only the newest film of the built-in engine is kept for a scene.
+    static func removeOldEngineRecordings(assetID: String, keeping: URL) {
+        let manager = FileManager.default
+        for file in (try? manager.contentsOfDirectory(at: cacheDirectoryURL(), includingPropertiesForKeys: nil)) ?? [] {
+            let name = file.deletingPathExtension().lastPathComponent
+            // Films named "live" did not say which colours they hold.
+            guard file.pathExtension == "mp4", name != keeping.deletingPathExtension().lastPathComponent,
+                  ["-film", "-live"].map({ assetID + $0 }).contains(where: { prefix in
+                      name == prefix || name.hasPrefix(prefix + "-p") && name.dropFirst(prefix.count + 2).allSatisfy(\.isHexDigit)
+                  }) else { continue }
+            try? manager.removeItem(at: file)
+        }
+    }
+
+    /// Each recording takes hundreds of megabytes, so a scene keeps only its newest one with changed properties.
+    static func removeOldPropertyVideos(assetID: String) {
+        let manager = FileManager.default
+        let files = (try? manager.contentsOfDirectory(at: cacheDirectoryURL(), includingPropertiesForKeys: nil)) ?? []
+        let videos = files.filter { file in
+            let name = file.deletingPathExtension().lastPathComponent
+            return file.pathExtension == "mp4" && name.hasPrefix(assetID + "-p")
+                && name.dropFirst(assetID.count + 2).allSatisfy(\.isHexDigit)
+        }
+        let newestFirst = videos
+            .map { (file: $0, date: modificationDate(of: $0, fileManager: manager) ?? .distantPast) }
+            .sorted { $0.date > $1.date }
+        for old in newestFirst.dropFirst() { try? manager.removeItem(at: old.file) }
+    }
+
     /// No earlier version preserves the authored canvas ratio. Keep the
     /// preview while rebuilding v8, including when the renderer is unavailable.
     static func previousCompatibleCachedVideoURL(assetId: String, sourceURL: URL) -> URL? {
@@ -214,6 +261,7 @@ enum LibraryRowDisplayStatus: Equatable {
     }
 }
 
+@MainActor
 enum LibraryRowStatusResolver {
     /// Derives the display status fresh from disk state every call rather
     /// than caching it, so the row picks up a completed render simply by
@@ -228,6 +276,8 @@ enum LibraryRowStatusResolver {
             return .playable
         }
         let sourceURL = URL(filePath: entrypoint)
+        // The built-in engine starts right away.
+        if SceneWallpaperContentFactory.playsWithBuiltInEngine(asset) { return .playable }
         let hasFreshCache = SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: sourceURL) != nil
         return hasFreshCache ? .playable : .needsFirstRender
     }
@@ -607,7 +657,7 @@ enum SceneVideoRenderer {
         recordDirectory: URL,
         configuration: SceneVideoRenderConfiguration
     ) -> [String] {
-        [
+        var arguments: [String] = [
             "--window", windowArgument(for: configuration.size),
             "--silent",
             "--noautomute",
@@ -617,10 +667,11 @@ enum SceneVideoRenderer {
             "--record-seconds", String(configuration.seconds),
             "--record-fps", String(configuration.fps),
             "--record-exclude-live"
-        ] + configuration.excludedObjectIDs.flatMap { ["--render-debug", "skip-object=\($0)"] } + [
-            "--assets-dir", configuration.assetsDirectory.path,
-            configuration.projectDirectory.path
         ]
+        for id in configuration.excludedObjectIDs { arguments += ["--render-debug", "skip-object=\(id)"] }
+        arguments += configuration.propertyArguments
+        arguments += ["--assets-dir", configuration.assetsDirectory.path, configuration.projectDirectory.path]
+        return arguments
     }
 
     /// Builds the ffmpeg invocation that encodes the recorded frame sequence
@@ -750,7 +801,7 @@ enum SceneVideoRenderer {
         fifoURL: URL,
         configuration: SceneVideoRenderConfiguration
     ) -> [String] {
-        [
+        var arguments: [String] = [
             "--window", windowArgument(for: configuration.size),
             "--silent",
             "--noautomute",
@@ -760,10 +811,11 @@ enum SceneVideoRenderer {
             "--record-seconds", String(configuration.seconds),
             "--record-fps", String(configuration.fps),
             "--record-exclude-live"
-        ] + configuration.excludedObjectIDs.flatMap { ["--render-debug", "skip-object=\($0)"] } + [
-            "--assets-dir", configuration.assetsDirectory.path,
-            configuration.projectDirectory.path
         ]
+        for id in configuration.excludedObjectIDs { arguments += ["--render-debug", "skip-object=\(id)"] }
+        arguments += configuration.propertyArguments
+        arguments += ["--assets-dir", configuration.assetsDirectory.path, configuration.projectDirectory.path]
+        return arguments
     }
 
     /// Builds the ffmpeg invocation that reads raw RGBA frames from
@@ -1076,6 +1128,20 @@ enum SceneVideoRenderer {
         return (temporaryOutputURL, recordedFrameCount)
     }
 
+    private static let temporaryDirectoryPrefix = "wwb-scene-render-"
+
+    /// Quitting during a render leaves its raw recording behind, which can be over 500 MB.
+    /// Only old folders go, because another copy of the app may be rendering now.
+    static func removeAbandonedRecordings(in directory: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
+        let manager = FileManager.default
+        for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] where name.hasPrefix(temporaryDirectoryPrefix) {
+            let folder = directory.appending(path: name)
+            guard let modified = (try? manager.attributesOfItem(atPath: folder.path))?[.modificationDate] as? Date,
+                  now.timeIntervalSince(modified) > 6 * 3600 else { continue }
+            try? manager.removeItem(at: folder)
+        }
+    }
+
     /// Runs the renderer to capture offscreen frames, encodes them with
     /// ffmpeg, and moves the result into the per-asset cache. Blocks the
     /// calling thread, so callers should invoke this off the main actor
@@ -1101,7 +1167,7 @@ enum SceneVideoRenderer {
     ) throws -> URL {
         let fileManager = FileManager.default
         let tempDirectory = fileManager.temporaryDirectory
-            .appending(path: "wwb-scene-render-\(UUID().uuidString)")
+            .appending(path: "\(temporaryDirectoryPrefix)\(UUID().uuidString)")
         try fileManager.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
         defer {
             try? fileManager.removeItem(at: tempDirectory)

@@ -22,6 +22,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The one chosen in the settings.
+    static var current: AppLanguage { AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system }
+
+    /// The name wallpapers know the language by.
+    var wallpaperCode: String { ["ko": "ko-kr", "zh-Hans": "zh-chs"][resolvedLanguageCode] ?? "en-us" }
+
     fileprivate var resolvedLanguageCode: String {
         switch self {
         case .system:

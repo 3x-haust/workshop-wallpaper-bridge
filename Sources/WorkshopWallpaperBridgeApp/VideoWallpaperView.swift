@@ -8,9 +8,13 @@ final class VideoWallpaperView: NSView,
     DisplayModeUpdatableContent,
     WallpaperContentLifecycle,
     WallpaperContentPreparing,
-    AudioControllableWallpaperContent {
+    AudioControllableWallpaperContent,
+    AdjustableWallpaperContent {
     private let player: AVQueuePlayer
     private var looper: AVPlayerLooper?
+    /// Told which wallpaper's video came to its end, before it starts again.
+    static var endHandler: ((String) -> Void)?
+    private var endObserver: NSObjectProtocol?
     private var preparationTask: Task<Void, Never>?
     private var isSuspended = false
     private var firstFrameVerified = false
@@ -28,6 +32,9 @@ final class VideoWallpaperView: NSView,
     private var itemReadinessObservation: NSKeyValueObservation?
     private weak var readinessItem: AVPlayerItem?
     private var closed = false
+    private var displayMode: WallpaperDisplayMode
+    private var placement = WallpaperPlacement()
+    private var fallbackImage: CGImage?
 
     /// Attach lazily to the current looper item; AVPlayerLayer continues normal
     /// presentation. Compose effects sample that same item and playback time.
@@ -58,9 +65,11 @@ final class VideoWallpaperView: NSView,
     ) {
         player = AVQueuePlayer()
         playerLayer = AVPlayerLayer(player: player)
+        self.displayMode = displayMode
         super.init(frame: frame)
         wantsLayer = true
         layer = CALayer()
+        layer?.masksToBounds = true
         layer?.backgroundColor = NSColor.black.cgColor
         configureFallbackLayer(fallbackImageURL: fallbackImageURL, displayMode: displayMode)
         playerLayer.videoGravity = WallpaperContentLayout.videoGravity(for: displayMode)
@@ -74,9 +83,21 @@ final class VideoWallpaperView: NSView,
             do {
                 let preparedURL = try await VideoPlaybackPreparation.prepare(url: url, assetID: assetID)
                 try await VideoPlaybackPreparation.verifyFirstFrame(url: preparedURL)
+                let asset = await VideoWallpaperColors.asset(url: preparedURL)
                 guard let self, !self.closed, !Task.isCancelled else { return }
                 self.firstFrameVerified = true
-                self.looper = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(url: preparedURL))
+                self.looper = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(asset: asset))
+                if let assetID {
+                    self.endObserver = NotificationCenter.default.addObserver(
+                        forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+                    ) { [weak self] note in
+                        let ended = note.object as? AVPlayerItem
+                        MainActor.assumeIsolated {
+                            guard let self, !self.closed, self.window != nil, self.looper?.loopingPlayerItems.contains(where: { $0 === ended }) == true else { return }
+                            Self.endHandler?(assetID)
+                        }
+                    }
+                }
                 self.observeLooperReadiness()
                 if !self.isSuspended { self.player.play() }
                 self.observeCurrentItemReadiness()
@@ -123,6 +144,18 @@ final class VideoWallpaperView: NSView,
         fallbackLayer.contentsGravity = WallpaperContentLayout.imageContentsGravity(for: displayMode)
         playerLayer.videoGravity = WallpaperContentLayout.videoGravity(for: displayMode)
         CATransaction.commit()
+        self.displayMode = displayMode
+        layoutLayers()
+    }
+
+    func applyAdjustments(_ adjustments: WallpaperAdjustments) {
+        placement = adjustments.placement
+        let rate = Float(adjustments.speed / 100)
+        if player.defaultRate != rate {
+            player.defaultRate = rate
+            if !isSuspended, !closed { player.rate = rate }
+        }
+        layoutLayers()
     }
 
     func setAudioEnabled(_ enabled: Bool, volume: Double) {
@@ -170,6 +203,8 @@ final class VideoWallpaperView: NSView,
             finishReadiness(.failure(looper?.error ?? player.error ?? player.currentItem?.error
                 ?? WallpaperPreparationError(message: "The selected video could not be loaded.")))
         } else if firstFrameVerified, player.currentItem?.status == .readyToPlay {
+            // The video's size is known only now.
+            layoutLayers()
             finishReadiness(.success(()))
         }
     }
@@ -186,6 +221,8 @@ final class VideoWallpaperView: NSView,
 
     func prepareForClose() {
         closed = true
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         preparationTask?.cancel()
         preparationTask = nil
         looperReadinessObservation = nil
@@ -212,7 +249,17 @@ final class VideoWallpaperView: NSView,
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             return
         }
+        fallbackImage = cgImage
         fallbackLayer.contents = cgImage
+    }
+
+    /// Plain gravity covers everything except an off-center fill and the video's own size.
+    private var playerFrame: CGRect {
+        guard !placement.isNeutral(for: displayMode),
+              let size = player.currentItem?.presentationSize, size.width > 0, size.height > 0 else { return bounds }
+        return WallpaperContentLayout.scaledContentFrame(
+            for: size, in: bounds, displayMode: displayMode, placement: placement, pixelScale: window?.backingScaleFactor ?? 1, isFilm: true
+        )
     }
 
     private func layoutLayers() {
@@ -220,7 +267,10 @@ final class VideoWallpaperView: NSView,
         CATransaction.setDisableActions(true)
         layer?.frame = bounds
         fallbackLayer.frame = bounds
-        playerLayer.frame = bounds
+        let videoFrame = playerFrame
+        playerLayer.frame = videoFrame
+        // The still picture stands in for the whole screen, so it must not show around a moved or shrunk video.
+        fallbackLayer.contents = videoFrame.contains(bounds) ? fallbackImage : nil
         WallpaperLayerScale.update(layer, scale: window?.backingScaleFactor ?? 1)
         CATransaction.commit()
     }

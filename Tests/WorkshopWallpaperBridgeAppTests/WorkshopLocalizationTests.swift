@@ -15,9 +15,10 @@ final class WorkshopLocalizationTests: XCTestCase {
     @MainActor
     func testEveryWorkshopViewAndModelKeyResolvesInBothLanguages() throws {
         var requiredKeys: Set<String> = ["tab.workshop", "tab.library", "tab.settings", "common.close"]
-        let literalKey = try NSRegularExpression(pattern: #""((?:workshop|library|tab|common)\.[A-Za-z0-9.]+)""#)
+        let literalKey = try NSRegularExpression(pattern: #""((?:workshop|library|tab|common|displays|settings|app)\.[A-Za-z0-9.]+)""#)
         for file in ["ContentView.swift", "WorkshopTabView.swift", "WorkshopAuthenticationView.swift", "WorkshopViewModel.swift",
-                     "LibraryTabView.swift", "LibraryBrowserDetailView.swift", "LibraryImportSheet.swift", "SettingsTabView.swift"] {
+                     "LibraryTabView.swift", "LibraryBrowserDetailView.swift", "LibraryImportSheet.swift", "SettingsTabView.swift", "SettingsEditors.swift",
+                     "DisplaySelectionPanel.swift", "WorkshopFiltersView.swift", "WallpaperBrowserComponents.swift"] {
             let source = try String(contentsOf: appDirectory.appending(path: file), encoding: .utf8)
             let range = NSRange(source.startIndex..., in: source)
             for match in literalKey.matches(in: source, range: range) {
@@ -33,6 +34,18 @@ final class WorkshopLocalizationTests: XCTestCase {
         requiredKeys.formUnion(["all", "video", "web", "scene", "application", "image", "unknown"].map { "workshop.kind.\($0)" })
         requiredKeys.formUnion(["video", "web", "scene", "image", "unknown"].map { "library.kind.\($0)" })
         requiredKeys.formUnion(["all", "abstract", "animal", "anime", "fantasy", "game", "landscape", "music", "nature", "scifi", "technology"].map { "workshop.genre.\($0)" })
+        requiredKeys.formUnion(WallpaperDisplayMode.allCases.map { "displays.mode.\($0.rawValue)" })
+        requiredKeys.formUnion(["performance", "general", "about"].map { "settings.tab.\($0)" })
+        requiredKeys.formUnion(["focused", "maximized", "fullscreen", "audio", "asleep"].map { "settings.other.\($0)" })
+        requiredKeys.formUnion(PlaybackAnswer.allCases.map { "settings.answer.\($0.rawValue)" })
+        requiredKeys.formUnion(PlaybackAnswer.allCases.filter { $0 != .pause }.map { "settings.answer.whole.\($0.rawValue)" })
+        requiredKeys.formUnion(RenderQuality.Level.allCases.map { "settings.level.\($0.rawValue)" })
+        requiredKeys.formUnion(ScenePostProcessing.allCases.map { "settings.postProcessing.\($0.rawValue)" })
+        requiredKeys.formUnion(RenderQuality.Antialiasing.allCases.map { "settings.antialiasing.\($0.rawValue)" })
+        requiredKeys.formUnion(RenderQuality.Textures.allCases.map { "settings.textures.\($0.rawValue)" })
+        requiredKeys.formUnion(AppRule.Condition.allCases.map { "settings.rules.condition.\($0.rawValue)" })
+        requiredKeys.formUnion(AppRule.Action.allCases.map { "settings.rules.action.\($0.rawValue)" })
+        requiredKeys.formUnion(ShortcutAction.allCases.map { "settings.shortcuts.\($0.rawValue)" } + ShortcutAction.groups.map { "settings.shortcuts.\($0.name)" })
         XCTAssertGreaterThan(requiredKeys.count, 70, "The Workshop source key scan must not silently stop matching.")
 
         for (code, language) in [("en", AppLanguage.english), ("ko", AppLanguage.korean)] {

@@ -5,6 +5,11 @@ namespace WorkshopBridge;
 
 internal sealed record WorkshopItem(string id, string title, string description, string previewURL, string kind, ulong? size, string creatorID, string[] tags)
 {
+    public float? score { get; init; }
+    public string creatorName { get; init; }
+    public string creatorAvatar { get; init; }
+    public uint? creatorItems { get; init; }
+
     public static void Validate(PublishedFileDetails details)
     {
         if (details?.result == (uint)EResult.AccessDenied) throw new HelperFailure("accessDenied");

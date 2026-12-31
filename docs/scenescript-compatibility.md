@@ -6,18 +6,18 @@ Version 1.5.0 adds a local SceneScript runtime and experimental media overlays. 
 
 Run these commands from the repository root. Build with `bash Scripts/package-app.sh`, open `dist/Workshop Wallpaper Bridge.app`, and import a local scene or web project through the Library tab.
 
-- **Prefer live scenes** runs basic image/text scenes only when the entire composition passes structural and decoding checks. Eligible media scenes use a rendered background with live layers. Other complex scenes use a compatible cached video or render one; if neither is available, the preview remains. Turning this option off selects that same video/fallback path.
+- **Prefer live scenes** draws scenes with the built-in engine, which runs their scripts, effects and particles live. When it cannot draw a scene, basic image/text scenes run natively after passing structural and decoding checks, eligible media scenes use a rendered background with live layers, and others use a compatible cached video or render one; if none is available, the preview remains. Turning this option off selects the rendered video.
 - **Play & Interact** enables mouse and keyboard input for scene/web wallpapers. The choice survives relaunch. It places the wallpaper above desktop icons; turn interaction off in the menu bar to access the icons. Passive cursor tracking also works without interaction mode.
 - **React to system audio** analyzes Mac output through ScreenCaptureKit after macOS capture permission. It does not use the microphone, save recordings or transmit audio. Capture stops when disabled or when all participating wallpapers close or pause. This is separate from **Play wallpaper audio**.
-- **Show music information** reads an already-running Music or Spotify app. Allow the requested macOS Automation access. It supplies song information, playback state, elapsed time and artwork. Music artwork stays local; Spotify artwork is fetched only from its HTTPS image service, with redirects and an 8 MiB size limit. Other media apps and browser players are not integrated.
-- Web animations continue while the desktop window is inactive. A trusted click requesting an online document presents **Open … in browser**. That button opens the document in the default browser; remote resources remain blocked inside the wallpaper.
-- The screen saver uses static images or existing whole-scene video caches. It does not execute live scripts or media overlays.
+- **Show music information** shows what plays on the Mac in any app that reports it to macOS, including YouTube and other sites in a browser, Music and Spotify: song information, playback state, elapsed time and artwork. It only reads, and only while a wallpaper uses it. If macOS does not provide this, a running Music or Spotify app is read with Automation permission; Spotify artwork is then fetched only from its HTTPS image service, with redirects and an 8 MiB size limit.
+- Web animations continue while the desktop window is inactive. Web wallpapers can load online resources, as in Wallpaper Engine, and read files of their own folder, never other local files. A trusted click requesting an online document presents **Open … in browser**, which opens it in the default browser.
+- The screen saver uses static images or whole-scene films. It does not execute live scripts or media overlays.
 
 For denied audio permission, open **System Settings → Privacy & Security → Screen & System Audio Recording** (or **Screen Recording** on older macOS versions), enable the app, and restart if macOS requests it. Permission is controlled by macOS; the bridge does not reset or bypass it. The app checks capture permission without prompting. When access is missing, Settings shows **Allow access…**; only clicking that button can request permission. Changes in System Settings are checked every two seconds while audio response is enabled. Existing access hides the authorization notice. Capture failures are not retried on scene changes; use **Retry audio capture** after resolving the error. If macOS reports that enabled permission has not taken effect, the app asks you to quit and reopen it.
 
 Local development bundles are ad-hoc signed with a build-specific code hash. Replacing the app can require macOS permission again, even if its older entry still appears enabled. Reauthorize the final installed build in System Settings; any Touch ID or password request must be completed by the user.
 
-Scene video generation requires the renderer, its Homebrew libraries, and the user's copied Wallpaper Engine `assets` directory:
+The built-in engine needs only the user's copied Wallpaper Engine `assets` directory. Rendering videos with the separate renderer also requires that renderer and its Homebrew libraries:
 
 ```bash
 brew install lz4 sdl2 ffmpeg glfw glew mpv freetype
@@ -31,24 +31,26 @@ Our examples contain no Workshop assets. Run `python3 Scripts/build-live-scene-e
 
 | Surface | Behavior |
 | --- | --- |
-| JavaScript | Persistent globals, functions, loops, arrays, typed arrays, closures and standard math/date/string operations. Declaration exports and named/namespace imports from supported built-in modules. Arbitrary module loading is not implemented. |
-| Layer properties | `origin`, `scale`, `angles`, `alpha`, `visible`, `text`, `color`. Scalar returns on vector bindings expand to vectors. Undefined/null returns preserve the current property. |
-| Lifecycle | One `init(value)` per binding, then `update(value)` on accepted frames. While a request is outstanding, new frames are skipped and elapsed time accumulates for the next request. Each binding owns its globals; `shared` belongs to the scene. Startup settings, resize, media, cursor and timer events are dispatched. Closing terminates the worker; it does not run `destroy()`. |
-| Layer access | `thisLayer`, `thisProperty`, `thisScene.getLayer`, `getLayerByID`, `getLayerCount`, `enumerateLayers`, hidden/helper objects and project defaults. |
-| Effect objects | Separate `thisObject` targets for effect visibility and scalar shader constants. Bound scalar animations expose `play`, `pause`, `stop`, `isPlaying`, single/loop/mirror modes and Bezier keyframes. This is not the full animation/bone API. |
-| Text measurement | Packed fonts remain in memory. `thisLayer.size` measures the current string synchronously, including a string assigned earlier in the same script call. The same calibrated font is used for display; the authored `maxwidth` is exposed for overflow/scrolling decisions. |
+| JavaScript | Persistent globals, functions, closures and the standard library of JavaScriptCore. Declaration exports and named/namespace imports from supported built-in modules. Arbitrary module loading is not implemented. |
+| Layer properties | Every property the official definitions name for image, text, particle, sound, light, camera, model and shape layers. Scalar returns on vector bindings expand to vectors. Undefined and null returns preserve the current property. |
+| Lifecycle | One `init(value)` per binding, then `update(value)` on accepted frames, and `destroy()` for removed layers. A function that fails is reported and not called again; the other functions of its script go on. While a request is outstanding, new frames are skipped and elapsed time accumulates for the next request. Each binding owns its globals; `shared` belongs to the scene. |
+| Layer access | `thisLayer`, `thisObject`, `thisScene` with finding, creating, ordering and destroying layers, parents and attachment points. At most 4,096 created layers per scene. |
+| Effect objects | Effects, materials and their constants, texture animations, videos, timeline animations with their events, model animation layers and bones. Script-driven model animations, video control and camera paths have not been compared with Windows. |
+| Text | Packed fonts remain in memory. `thisLayer.size` measures the current string synchronously. Limits, ellipsis, justified lines, spacing, padding, background, outline, blur and shadow are drawn; the exact softness of outlines and shadows is not calibrated against Windows. |
 | Time | `engine.runtime`, `frametime`, `timeOfDay`, `Date`, canvas size and physical screen resolution. Runtime and timers pause; wall-clock time catches up on resume. |
-| Vectors/modules | Common `Vec2`/`Vec3`/`Vec4` operations and `WEMath`, `WEVector`, `WEColor`. Full matrix/model interfaces are absent. |
+| Vectors/modules | `Vec2`/`Vec3`/`Vec4`, `Mat3`/`Mat4`, meshes through `IModelData`, `WEMath`, `WEVector` and `WEColor`. |
 | Cursor | World/screen coordinates, left-button state, enter/leave/move/down/up/click hooks. Transformed 2D bounds determine hits. Short clicks remain queued while a worker request is in flight. |
 | Audio | Persistent `engine.registerAudioBuffers` arrays at 16/32/64 bands. Web listeners receive 128 values: 64 left, then 64 right. FFT band gain has not been calibrated against Windows. |
 | Media | Status, properties, playback, timeline and thumbnail events. Timeline duration is whole seconds to avoid fractional tails in authored minute/second formatters. Current/previous artwork is bound to the original package blend and gradient-wipe shaders. |
-| Web | Local HTML/JavaScript/WebGL, native input, background animation frames, audio callbacks and initial project property defaults. Remote HTTP(S) resources remain blocked inside the wallpaper. |
+| Settings | With the built-in engine, a changed project setting is seen at once and scripts hear of it through `applyUserProperties`. A setting that decides how something is built, such as a texture or a shader option, loads the scene again. |
+| Storage | `localStorage` per display and for all displays, kept in the app's folder. |
+| Web | Local HTML/JavaScript/WebGL, native input, background animation frames, audio callbacks, project properties while running, and online resources. |
 
 GPU passes run serially on a separate actor so shader work does not block script updates. There is at most one pending effect sequence per view; pause, close and artwork replacement discard stale results. Effect layers retain their processed image while the next render is pending, so animation ticks cannot flash unprocessed frames. Shader passes are compiled from local package files and bounded includes from the selected engine-assets directory. Only full-quad GLSL passes with supported uniforms, textures and buffer bindings are accepted. This is not the full material, model or shader API. If a shader fails, the view reports the error, clears compose surfaces and falls back to unprocessed image/animation/artwork layers until playback restarts.
 
 The Library status line shows rendering progress and script errors. There is no permanent playback-mode badge yet. Developers can inspect `SceneWallpaperContentFactory.lastDiagnostic` for live/native/media selection; the private view test also checks the actual background and overlay ratio.
 
-Scripts cannot access native filesystem, network or shell objects. Unsupported APIs report the affected binding and disable it. A worker timeout or crash stops all scripts in that scene and retains the last values; **Stop**, then **Play on Desktop** creates a new worker.
+Scripts cannot access native filesystem, network or shell objects. A failing function is reported and disabled. A worker timeout or crash stops all scripts in that scene and retains the last values; **Stop**, then **Play on Desktop** creates a new worker.
 
 ## Summer in the City
 
@@ -70,7 +72,7 @@ These are known gaps, not a compatibility percentage. The release provides the d
 
 Basic native decoding remains capped at 24 image/text layers. Incomplete basic plans retain the preview. The media plan separately bounds the script graph to 256 objects, nested effect objects to 128, live image/text layers to 24, compose layers to four, decoded image/frame pixels to 32 million and font data to 512 KiB. Shader passes are limited to 32 per scene and 4 MiB of expanded source. Effect surfaces are capped at 2,097,152 pixels; one render call allocates at most 16,777,216 texture pixels. Package paths, external asset paths and symlinks are validated; original Workshop files are read-only.
 
-Each scene uses the app executable's isolated `--scene-script-worker` mode. Pipe requests and responses are limited to 1 MiB, with one outstanding request per scene. Stale responses are discarded after replacement/close; pause holds a completed response until resume. Watchdogs allow 2 seconds for initialization and 250 milliseconds per frame. Resident memory is sampled every 50 milliseconds with a 256 MiB threshold; this is a sampled safeguard, not a hard allocation cap.
+Each scene uses the app executable's isolated `--scene-script-worker` mode. Pipe requests and responses are limited to 32 MiB, with one outstanding request per scene. Stale responses are discarded after replacement/close; pause holds a completed response until resume. Watchdogs allow 10 seconds for initialization and 2 seconds per frame. Resident memory is sampled every 50 milliseconds with a 256 MiB threshold; this is a sampled safeguard, not a hard allocation cap.
 
 `v6` and `v7` below are cache-format generations, not app versions. Source-fresh whole-scene v6 videos can play while v7 renders. Media backgrounds use distinct cache keys (`-media-v4` for this composition) and exclusions so live text is never stacked above an old video containing the same text. Media backgrounds are recorded at the authored canvas ratio. Renderer capability checks and recording have timeouts; failed rendering retains a compatible video or preview.
 

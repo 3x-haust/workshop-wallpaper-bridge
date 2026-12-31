@@ -40,10 +40,41 @@ struct WorkshopSearchFilters: Codable, Equatable, Sendable {
         }
     }
 
+    /// Resolutions under the headings of the filter column; the last ones stand by themselves.
+    static let resolutionSections: [(key: String?, tags: [String])] = {
+        let tags = Category.resolution.tags
+        func section(_ name: String) -> (String?, [String]) {
+            ("workshop.filter.resolution." + name.lowercased(), tags.filter { $0.hasPrefix(name + " ") })
+        }
+        let alone = ["Other resolution", "Dynamic resolution"]
+        let named = ["Ultrawide", "Dual", "Triple", "Portrait"].map(section)
+        let wide = tags.filter { tag in !alone.contains(tag) && !named.contains { $0.1.contains(tag) } }
+        return [("workshop.filter.resolution.wide", wide)] + named + [(nil, alone)]
+    }()
+
+    /// Shapes that suit displays of these sizes, and wallpapers that fit any.
+    static func resolutions(for displays: [CGSize]) -> Set<String> {
+        let ratios = displays.filter { $0.height > 0 }.map { $0.width / $0.height }
+        var keys: Set<String> = []
+        for ratio in ratios { keys.insert(ratio < 1 ? "portrait" : ratio < 2 ? "wide" : "ultrawide") }
+        let landscape = ratios.filter { $0 >= 1 }.count
+        if landscape == 2 { keys.insert("dual") } else if landscape >= 3 { keys.insert("triple") }
+        return Set(resolutionSections.filter { section in section.key.map { keys.contains($0.components(separatedBy: ".").last!) } ?? false }.flatMap(\.tags))
+            .union(["Dynamic resolution"])
+    }
+
     var includedTags: Set<String> = ["Everyone"]
     var excludedTags: Set<String> = ["Questionable", "Mature"]
 
     init() {}
+
+    /// Everything, as a library starts out.
+    static var everything: Self {
+        var filters = Self()
+        filters.includedTags = []
+        filters.excludedTags = []
+        return filters
+    }
 
     private enum CodingKeys: String, CodingKey { case includedTags, excludedTags }
 
@@ -83,6 +114,46 @@ struct WorkshopSearchFilters: Codable, Equatable, Sendable {
         case .exclude: excludedTags.insert(tag)
         case .neutral: break
         }
+    }
+
+    // Checkbox view of a category: a checked tag may appear in results, an unchecked one may not.
+
+    func isShown(_ tag: String, in category: Category) -> Bool {
+        let included = includedTags.intersection(category.tags)
+        return !excludedTags.contains(tag) && (included.isEmpty || included.contains(tag))
+    }
+
+    func isRestricted(_ category: Category) -> Bool {
+        !category.tags.allSatisfy { isShown($0, in: category) }
+    }
+
+    mutating func setShown(_ isShown: Bool, tag: String, in category: Category) {
+        guard category.tags.contains(tag) else { return }
+        var shown = Set(category.tags.filter { self.isShown($0, in: category) })
+        if isShown { shown.insert(tag) } else { shown.remove(tag) }
+        setShownTags(shown, in: category)
+    }
+
+    /// Shown tags differ from those of a reset.
+    func isChanged(_ category: Category, from initial: Self = Self()) -> Bool {
+        return category.tags.contains { isShown($0, in: category) != initial.isShown($0, in: category) }
+    }
+
+    mutating func setShown(_ isShown: Bool, tags: [String], in category: Category) {
+        for tag in tags { setShown(isShown, tag: tag, in: category) }
+    }
+
+    mutating func setAllShown(_ isShown: Bool, in category: Category) {
+        setShownTags(isShown ? Set(category.tags) : [], in: category)
+    }
+
+    private mutating func setShownTags(_ shown: Set<String>, in category: Category) {
+        let hidden = Set(category.tags).subtracting(shown)
+        includedTags.subtract(category.tags)
+        excludedTags.subtract(category.tags)
+        excludedTags.formUnion(hidden)
+        // Age must be stated, not merely not excluded: untagged items have no known rating.
+        if category == .ageRating, !hidden.isEmpty { includedTags.formUnion(shown) }
     }
 
     mutating func reset() { self = Self() }

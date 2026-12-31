@@ -495,7 +495,14 @@ namespace DepotDownloader
             if (bAborted || authentication.Token.IsCancellationRequested) return;
             if (loggedOn.Result != EResult.OK)
             {
-                BridgeContext.AuthenticationError = new HelperFailure("authenticationFailed");
+                // Only a refused sign-in needs a new one; a busy Steam or too many tries pass by themselves.
+                BridgeContext.AuthenticationError = new HelperFailure(loggedOn.Result switch
+                {
+                    EResult.RateLimitExceeded or EResult.AccountLoginDeniedThrottle => "rateLimited",
+                    EResult.InvalidPassword or EResult.InvalidSignature or EResult.AccessDenied or EResult.Expired or EResult.Revoked
+                        or EResult.AccountNotFound or EResult.AccountDisabled or EResult.Banned => "authenticationFailed",
+                    _ => "disconnected",
+                });
                 Abort(false);
                 return;
             }

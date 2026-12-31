@@ -27,6 +27,58 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         XCTAssertEqual(fixture.player.globalStopCount, 0)
     }
 
+    func testLookingAtADisplayDoesNotStopTheWallpaperFromLastTime() throws {
+        let first = try makeFixture()
+        play("first", on: "A", model: first.model)
+        let player = MultiDisplayPlayerSpy()
+        player.defersReadiness = true
+        let model = makeModel(store: first.store, defaults: first.defaults, player: player)
+        model.chooseDisplay()
+        XCTAssertFalse(model.selectedDisplayID.isEmpty)
+        for index in player.pendingRequests.indices { player.finish(index) }
+        XCTAssertEqual(player.activeAssignments["A"]?.assetID, "first")
+        XCTAssertEqual(model.displayAssignments["A"], assignment("first"))
+    }
+
+    func testAlignmentBelongsToTheWallpaperAndItsPresets() throws {
+        let model = try makeFixture().model
+        play("first", on: "A", model: model)
+        let first = try XCTUnwrap(model.libraryAssets.first { $0.id == "first" })
+        model.applySelectedDisplayMode(.center)
+        model.savePreset(named: "centered", for: first)
+        play("second", on: "A", model: model)
+        XCTAssertEqual(model.displayAssignments["A"], assignment("second"))
+        play("first", on: "A", model: model)
+        XCTAssertEqual(model.displayAssignments["A"], assignment("first", mode: .center))
+
+        model.resetAdjustments(for: first)
+        XCTAssertEqual(model.selectedDisplayMode, .fill)
+        model.applyPreset(try XCTUnwrap(model.presets["first"]?.first), to: first)
+        XCTAssertEqual(model.selectedDisplayMode, .center)
+    }
+
+    func testCancellingBringsBackWhatAnEarlierArrangementShowed() throws {
+        let fixture = try makeFixture()
+        defer { WallpaperDisplay.arrangement = DisplayArrangement() }
+        play("first", on: "B", model: fixture.model)
+        var isJoined = false
+        let model = AppViewModel(
+            store: fixture.store, loginItemController: MultiDisplayLoginItemStub(), lockScreenAnimationController: MultiDisplayScreenSaverSpy(),
+            wallpaperPlayer: fixture.player, userDefaults: fixture.defaults,
+            displaysProvider: { [makeDisplay = makeDisplay] in isJoined ? [makeDisplay("AB")] : [makeDisplay("A"), makeDisplay("B")] }
+        )
+        model.startPlaylistTimer(false)
+        model.beginBrowsing()
+        isJoined = true
+        model.setLayout(.clone)
+        XCTAssertEqual(model.displayAssignments["AB"]?.assetID, "first")
+        let calls = fixture.player.playCalls.count
+        isJoined = false
+        model.cancelBrowsing()
+        XCTAssertEqual(fixture.player.playCalls.dropFirst(calls).map(\.displayIDs), [["B"]])
+        XCTAssertEqual(model.displayAssignments["B"], assignment("first"))
+    }
+
     func testSelectingDisplaysOnlyReadsTheirModesWithoutChangingPlaybackOrPreferences() throws {
         let fixture = try makeFixture()
         let model = fixture.model
@@ -76,107 +128,111 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         XCTAssertEqual(try savedAssignments(fixture.defaults), fixture.model.displayAssignments)
     }
 
-    func testRotationOnFirstDisplayCoexistsWithFixedSecondDisplayAfterRelaunch() throws {
+    func testPlaylistOnFirstDisplayLeavesFixedSecondDisplayAloneAcrossRelaunch() throws {
         let fixture = try makeFixture()
         play("second", on: "B", model: fixture.model)
-        fixture.model.applySelectedDisplayMode(.fill)
-        startRotation(on: "A", assetID: "first", model: fixture.model)
-        fixture.model.applySelectedDisplayMode(.fit)
-        let fixedAssignment = try XCTUnwrap(fixture.model.displayAssignments["B"])
+        usePlaylist(["first", "third"], on: "A", model: fixture.model)
+        play("first", on: "A", model: fixture.model)
+        let fixed = try XCTUnwrap(fixture.model.displayAssignments["B"])
 
-        fixture.model.advanceRotation()
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(3601))
+        XCTAssertEqual(fixture.model.displayAssignments["A"]?.assetID, "third")
+        XCTAssertEqual(fixture.player.playCalls.last?.displayIDs, ["A"])
+        XCTAssertEqual(fixture.model.displayAssignments["B"], fixed)
 
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A"])
-        XCTAssertEqual(fixture.model.displayAssignments["B"], fixedAssignment)
-        XCTAssertEqual(fixture.player.activeAssignments["B"], fixedAssignment)
         let player = MultiDisplayPlayerSpy()
         let restored = makeModel(store: fixture.store, defaults: fixture.defaults, player: player)
-
-        XCTAssertTrue(restored.rotationEnabled)
-        XCTAssertEqual(restored.rotationDisplayIDs, ["A"])
-        XCTAssertEqual(restored.displayAssignments["B"], fixedAssignment)
-        XCTAssertEqual(player.activeAssignments["B"], fixedAssignment)
-        XCTAssertEqual(restored.displayAssignments["A"]?.displayMode, .fit)
-        XCTAssertEqual(restored.displayAssignments["A"]?.isPlaying, true)
-        XCTAssertEqual(player.playCalls.filter { $0.displayIDs.contains("B") }, [
-            .init(assetID: "second", displayIDs: ["B"], mode: .fill)
-        ])
-        restored.advanceRotation()
-        XCTAssertEqual(player.playCalls.last?.displayIDs, ["A"])
-        XCTAssertEqual(player.activeAssignments["B"], fixedAssignment)
+        XCTAssertEqual(restored.displayPlaylists.mapValues(\.items), ["A": ["first", "third"]])
+        XCTAssertEqual(player.activeAssignments.mapValues(\.assetID), ["A": "third", "B": "second"])
+        restored.checkPlaylists(now: Date().addingTimeInterval(3601))
+        XCTAssertEqual(player.activeAssignments.mapValues(\.assetID), ["A": "first", "B": "second"])
     }
 
-    func testManualPlaybackOnSecondDisplayRemovesOnlyThatDisplayFromAllDisplayRotation() throws {
+    func testDisplaysSharingAPlaylistChangeTogetherUntilOneGetsItsOwn() throws {
         let fixture = try makeFixture()
-        startRotation(on: "", assetID: "first", model: fixture.model)
-        let firstAssignment = fixture.model.displayAssignments["A"]
+        usePlaylist(["first", "second", "third"], on: "", model: fixture.model)
+        play("first", on: "", model: fixture.model)
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(3601))
+        XCTAssertEqual(fixture.player.playCalls.last?.displayIDs, ["A", "B"])
+        XCTAssertEqual(fixture.player.activeAssignments.mapValues(\.assetID), ["A": "second", "B": "second"])
 
-        play("third", on: "B", model: fixture.model)
-
-        XCTAssertTrue(fixture.model.rotationEnabled)
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A"])
-        XCTAssertEqual(fixture.defaults.stringArray(forKey: "rotationDisplayIDs"), ["A"])
-        XCTAssertEqual(fixture.model.displayAssignments["A"], firstAssignment)
-        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("third"))
-        fixture.model.advanceRotation()
-        XCTAssertEqual(fixture.player.playCalls.last?.displayIDs, ["A"])
-        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("third"))
-        XCTAssertEqual(fixture.player.activeAssignments["B"], assignment("third"))
+        usePlaylist(["third", "first"], on: "B", model: fixture.model)
+        XCTAssertNotEqual(fixture.model.displayPlaylists["A"]?.id, fixture.model.displayPlaylists["B"]?.id)
+        XCTAssertEqual(fixture.model.displayPlaylists["A"]?.items, ["first", "second", "third"])
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(7300))
+        XCTAssertEqual(fixture.player.activeAssignments["A"]?.assetID, "third")
+        XCTAssertNotEqual(fixture.player.playCalls.last?.displayIDs, ["A", "B"])
     }
 
-    func testStoppingSecondDisplayRemovesOnlyThatDisplayFromAllDisplayRotation() throws {
+    func testClearingOneDisplayStopsOnlyItsPlaylist() throws {
         let fixture = try makeFixture()
-        startRotation(on: "", assetID: "first", model: fixture.model)
-        let firstAssignment = fixture.model.displayAssignments["A"]
+        usePlaylist(["first", "second"], on: "", model: fixture.model)
+        play("first", on: "", model: fixture.model)
         fixture.model.selectedDisplayID = "B"
 
         fixture.model.stopSelectedPlayback()
 
-        XCTAssertTrue(fixture.model.rotationEnabled)
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A"])
-        XCTAssertEqual(fixture.defaults.stringArray(forKey: "rotationDisplayIDs"), ["A"])
-        XCTAssertEqual(fixture.model.displayAssignments["A"], firstAssignment)
-        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("first", playing: false))
-        XCTAssertEqual(fixture.player.stopTargets, [["B"]])
-        fixture.model.advanceRotation()
+        XCTAssertEqual(Set(fixture.model.displayPlaylists.keys), ["A"])
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(3601))
         XCTAssertEqual(fixture.player.playCalls.last?.displayIDs, ["A"])
-        XCTAssertEqual(fixture.model.displayAssignments["B"]?.isPlaying, false)
-        XCTAssertNil(fixture.player.activeAssignments["B"])
+        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("first", playing: false))
     }
 
-    func testChangingSelectionDuringRotationDoesNotMoveItsPlaybackTargets() throws {
-        let fixture = try makeFixture()
-        startRotation(on: "A", assetID: "first", model: fixture.model)
-        let calls = fixture.player.playCalls
-
-        fixture.model.selectedDisplayID = "B"
-        XCTAssertEqual(fixture.player.playCalls, calls)
-        fixture.model.advanceRotation()
-        fixture.model.selectedDisplayID = ""
-        fixture.model.advanceRotation()
-
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A"])
-        XCTAssertEqual(fixture.player.playCalls.map(\.displayIDs), [["A"], ["A"], ["A"]])
-        XCTAssertNil(fixture.model.displayAssignments["B"])
-        XCTAssertEqual(fixture.defaults.stringArray(forKey: "rotationDisplayIDs"), ["A"])
-    }
-
-    func testRotationKeepsEachDisplaysModeWhenAdvancing() throws {
+    func testPlaylistLeavesAlignmentToEachWallpaperAndKeepsTheSelection() throws {
         let fixture = try makeFixture()
         play("first", on: "A", model: fixture.model)
         fixture.model.applySelectedDisplayMode(.fill)
-        play("second", on: "B", model: fixture.model)
+        play("first", on: "B", model: fixture.model)
         fixture.model.applySelectedDisplayMode(.fit)
-        startRotation(on: "", assetID: "first", model: fixture.model)
+        usePlaylist(["first", "second"], on: "", model: fixture.model)
 
-        fixture.model.advanceRotation()
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(3601))
 
-        XCTAssertEqual(fixture.model.displayAssignments["A"], assignment("second", mode: .fill))
-        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("second", mode: .fit))
-        XCTAssertEqual(fixture.player.activeAssignments, [
-            "A": assignment("second", mode: .fill), "B": assignment("second", mode: .fit)
-        ])
+        XCTAssertEqual(fixture.player.activeAssignments, ["A": assignment("second", mode: .fill), "B": assignment("second", mode: .fill)])
         XCTAssertEqual(try savedAssignments(fixture.defaults), fixture.player.activeAssignments)
+        XCTAssertEqual(fixture.model.selectedLibraryAssetId, "first")
+    }
+
+    func testCancelPutsBackEverythingChangedSinceTheWindowOpened() throws {
+        let fixture = try makeFixture()
+        play("first", on: "A", model: fixture.model)
+        play("second", on: "B", model: fixture.model)
+        usePlaylist(["first"], on: "A", model: fixture.model)
+        let assignments = fixture.model.displayAssignments, playlists = fixture.model.displayPlaylists
+        fixture.model.beginBrowsing()
+        play("third", on: "A", model: fixture.model)
+        fixture.model.applySelectedDisplayMode(.stretch)
+        fixture.model.updateAdjustments(for: fixture.model.libraryAssets[0]) { $0.speed = 20 }
+        fixture.model.togglePlaylist("third")
+        let calls = fixture.player.playCalls.count
+
+        fixture.model.cancelBrowsing()
+
+        XCTAssertEqual(fixture.model.displayAssignments, assignments)
+        XCTAssertEqual(fixture.player.activeAssignments["A"]?.assetID, "first")
+        XCTAssertEqual(fixture.player.playCalls.dropFirst(calls).map(\.displayIDs), [["A"]], "The unchanged display must not start over")
+        XCTAssertEqual(fixture.model.displayPlaylists, playlists)
+        XCTAssertEqual(fixture.model.adjustments(for: fixture.model.libraryAssets[0].id), WallpaperAdjustments())
+        XCTAssertEqual(try savedAssignments(fixture.defaults), assignments)
+        XCTAssertFalse(fixture.model.isBrowsing)
+    }
+
+    func testCancelClearsADisplayThatHadNoWallpaper() throws {
+        let fixture = try makeFixture()
+        fixture.model.beginBrowsing()
+        play("first", on: "A", model: fixture.model)
+        fixture.model.cancelBrowsing()
+        XCTAssertNil(fixture.player.activeAssignments["A"])
+        XCTAssertNotEqual(fixture.model.displayAssignments["A"]?.isPlaying, true)
+    }
+
+    func testAcceptedChoicesStayAfterTheWindowCloses() throws {
+        let fixture = try makeFixture()
+        fixture.model.beginBrowsing()
+        play("first", on: "A", model: fixture.model)
+        fixture.model.endBrowsing()
+        fixture.model.cancelBrowsing()
+        XCTAssertEqual(fixture.player.activeAssignments["A"]?.assetID, "first")
     }
 
     func testStoppedAndDisconnectedAssignmentsSurviveRelaunchWithoutRestartingStoppedDisplay() throws {
@@ -207,26 +263,6 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         XCTAssertNil(reconnectedPlayer.activeAssignments["A"])
     }
 
-    func testStoppingAllPlaybackPersistsStoppedAssignmentsAndPreventsRotationRestore() throws {
-        let fixture = try makeFixture()
-        startRotation(on: "", assetID: "first", model: fixture.model)
-        fixture.model.selectedDisplayID = "B"
-
-        fixture.model.stopPlayback()
-
-        XCTAssertFalse(fixture.model.rotationEnabled)
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, [])
-        XCTAssertFalse(fixture.defaults.bool(forKey: "rotationEnabled"))
-        XCTAssertEqual(fixture.player.globalStopCount, 1)
-        XCTAssertEqual(fixture.model.displayAssignments["A"], assignment("first", playing: false))
-        XCTAssertEqual(fixture.model.displayAssignments["B"], assignment("first", playing: false))
-        let player = MultiDisplayPlayerSpy()
-        let restored = makeModel(store: fixture.store, defaults: fixture.defaults, player: player)
-        XCTAssertFalse(restored.rotationEnabled)
-        XCTAssertEqual(restored.displayAssignments, fixture.model.displayAssignments)
-        XCTAssertEqual(player.playCalls, [])
-    }
-
     func testLegacyLastPlayedWallpaperMigratesToConnectedDisplayAssignments() throws {
         let store = try makeStore()
         let defaults = try makeUserDefaults()
@@ -243,64 +279,55 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
             "A": assignment("second", mode: .fill), "B": assignment("second", mode: .fill)
         ])
         XCTAssertEqual(try savedAssignments(defaults), model.displayAssignments)
-        XCTAssertFalse(model.rotationEnabled)
+        XCTAssertTrue(model.displayPlaylists.isEmpty)
         XCTAssertEqual(player.activeAssignments, model.displayAssignments)
     }
 
-    func testLegacyRotationWithoutTargetKeyMigratesOnceToConnectedDisplays() throws {
+    func testAnEarlierVersionsRotationBecomesAPlaylistOnce() throws {
         let store = try makeStore()
         let defaults = try makeUserDefaults()
         defaults.set(true, forKey: "rotationEnabled")
-        defaults.set("third", forKey: "lastPlayedAssetId")
-        XCTAssertNil(defaults.object(forKey: "rotationDisplayIDs"))
-        let player = MultiDisplayPlayerSpy()
+        defaults.set(900, forKey: "rotationInterval")
+        defaults.set(["A"], forKey: "rotationDisplayIDs")
+        let model = makeModel(store: store, defaults: defaults, player: MultiDisplayPlayerSpy())
+        XCTAssertEqual(Set(model.displayPlaylists.keys), ["A"])
+        let playlist = try XCTUnwrap(model.displayPlaylists["A"])
+        XCTAssertEqual(Set(playlist.items), ["first", "second", "third"])
+        XCTAssertEqual(playlist.options.timing, .timer)
+        XCTAssertEqual(playlist.options.minutes, 15)
+        XCTAssertFalse(playlist.options.isShuffled)
 
-        let model = makeModel(store: store, defaults: defaults, player: player)
-
-        XCTAssertTrue(model.rotationEnabled)
-        XCTAssertEqual(model.rotationDisplayIDs, ["A", "B"])
-        XCTAssertEqual(defaults.stringArray(forKey: "rotationDisplayIDs"), ["A", "B"])
-        XCTAssertEqual(player.activeAssignments, [
-            "A": assignment("first"), "B": assignment("first")
-        ])
-        XCTAssertEqual(model.displayAssignments, player.activeAssignments)
-        XCTAssertEqual(try savedAssignments(defaults), player.activeAssignments)
-        let restoredPlayer = MultiDisplayPlayerSpy()
-        let restored = makeModel(
-            store: store, defaults: defaults, player: restoredPlayer,
-            displays: [makeDisplay("A"), makeDisplay("B"), makeDisplay("C")]
-        )
-        XCTAssertEqual(restored.rotationDisplayIDs, ["A", "B"])
-        XCTAssertFalse(restoredPlayer.playCalls.contains { $0.displayIDs.contains("C") })
-        XCTAssertNil(restored.displayAssignments["C"])
+        let restored = makeModel(store: store, defaults: defaults, player: MultiDisplayPlayerSpy())
+        XCTAssertEqual(restored.displayPlaylists, model.displayPlaylists)
     }
 
-    func testFailedManualPlaybackPreservesAssignmentsAndRotationTargets() throws {
+    func testAnEarlierVersionsIdlePlaylistDoesNotStartByItself() throws {
+        let store = try makeStore()
+        let defaults = try makeUserDefaults()
+        defaults.set(try JSONEncoder().encode(["second", "first"]), forKey: "playlist")
+        let player = MultiDisplayPlayerSpy()
+        let model = makeModel(store: store, defaults: defaults, player: player)
+        XCTAssertEqual(model.playlist, ["second", "first"])
+        XCTAssertEqual(model.currentPlaylist.options.timing, .never)
+        model.checkPlaylists(now: .distantFuture)
+        XCTAssertLessThanOrEqual(player.playCalls.count, 1)
+    }
+
+    func testFailedManualPlaybackPreservesAssignmentsAndPlaylist() throws {
         let fixture = try makeFixture()
-        startRotation(on: "", assetID: "first", model: fixture.model)
+        usePlaylist(["first", "second"], on: "", model: fixture.model)
+        play("first", on: "", model: fixture.model)
         let assignments = fixture.model.displayAssignments
-        let saved = fixture.defaults.data(forKey: "displayWallpaperAssignments")
-        let remembered = fixture.defaults.string(forKey: "lastPlayedAssetId")
         fixture.player.failingAssetIDs = ["third"]
 
         play("third", on: "B", model: fixture.model)
 
         XCTAssertEqual(fixture.model.status, "playback failed")
-        XCTAssertEqual(fixture.player.playCalls.last, .init(assetID: "third", displayIDs: ["B"], mode: .fit))
         XCTAssertEqual(fixture.model.displayAssignments, assignments)
-        XCTAssertEqual(fixture.player.activeAssignments, assignments)
-        XCTAssertEqual(fixture.defaults.data(forKey: "displayWallpaperAssignments"), saved)
-        XCTAssertEqual(fixture.defaults.string(forKey: "lastPlayedAssetId"), remembered)
-        XCTAssertTrue(fixture.model.rotationEnabled)
-        XCTAssertTrue(fixture.defaults.bool(forKey: "rotationEnabled"))
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A", "B"])
-        XCTAssertEqual(fixture.defaults.stringArray(forKey: "rotationDisplayIDs"), ["A", "B"])
-        fixture.model.advanceRotation()
-        XCTAssertEqual(fixture.player.activeAssignments, [
-            "A": assignment("second"), "B": assignment("second")
-        ])
-        XCTAssertEqual(fixture.model.displayAssignments, fixture.player.activeAssignments)
-        XCTAssertEqual(try savedAssignments(fixture.defaults), fixture.player.activeAssignments)
+        XCTAssertEqual(try savedAssignments(fixture.defaults), assignments)
+        XCTAssertEqual(fixture.defaults.string(forKey: "lastPlayedAssetId"), "first")
+        fixture.model.checkPlaylists(now: Date().addingTimeInterval(3601))
+        XCTAssertEqual(fixture.player.activeAssignments, ["A": assignment("second"), "B": assignment("second")])
     }
 
     func testUnassignedDisplaysRememberModesBeforeFirstPlayAndAcrossRelaunch() throws {
@@ -343,15 +370,15 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         XCTAssertEqual(restored.displayAssignments["B"]?.assetID, "third")
     }
 
-    func testRotationUpdatesAndRemembersGlobalScreenSaverAsset() throws {
+    func testPlaylistUpdatesAndRemembersGlobalScreenSaverAsset() throws {
         let fixture = try makeFixture()
         let saver = MultiDisplayScreenSaverSpy()
         let model = makeModel(store: fixture.store, defaults: fixture.defaults, player: fixture.player, screenSaver: saver)
         play("first", on: "A", model: model)
         model.lockScreenAnimationEnabled = true
-        startRotation(on: "A", assetID: "first", model: model)
+        usePlaylist(["first", "second"], on: "A", model: model)
 
-        model.advanceRotation()
+        model.checkPlaylists(now: Date().addingTimeInterval(3601))
 
         XCTAssertEqual(saver.updatedAssetIDs.last, "second")
         XCTAssertEqual(fixture.defaults.string(forKey: "lastPlayedAssetId"), "second")
@@ -398,21 +425,18 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         XCTAssertEqual(try savedAssignments(fixture.defaults), fixture.model.displayAssignments)
     }
 
-    func testFailedAsynchronousReplacementPreservesAssignmentsPreferencesAndRotation() throws {
+    func testFailedAsynchronousReplacementPreservesAssignmentsAndPreferences() throws {
         let fixture = try makeFixture()
-        startRotation(on: "", assetID: "first", model: fixture.model)
+        play("first", on: "", model: fixture.model)
         let assignments = fixture.model.displayAssignments
-        let saved = fixture.defaults.data(forKey: "displayWallpaperAssignments")
         fixture.player.defersReadiness = true
         play("third", on: "B", model: fixture.model)
 
         fixture.player.finish(0, failing: true)
 
         XCTAssertEqual(fixture.model.displayAssignments, assignments)
-        XCTAssertEqual(fixture.defaults.data(forKey: "displayWallpaperAssignments"), saved)
+        XCTAssertEqual(try savedAssignments(fixture.defaults), assignments)
         XCTAssertEqual(fixture.defaults.string(forKey: "lastPlayedAssetId"), "first")
-        XCTAssertTrue(fixture.model.rotationEnabled)
-        XCTAssertEqual(fixture.model.rotationDisplayIDs, ["A", "B"])
     }
 
     func testReadinessKeepsModeChosenWhilePreparingAndRejectsStaleCallbacks() throws {
@@ -477,7 +501,7 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
             userDefaults: defaults,
             displaysProvider: { connected }
         )
-        model.stopRotationTimer()
+        model.startPlaylistTimer(false)
         return model
     }
 
@@ -487,15 +511,17 @@ final class MultiDisplayAppViewModelTests: XCTestCase {
         model.playSelected()
     }
 
-    private func startRotation(on displayID: String, assetID: String, model: AppViewModel) {
+    private func usePlaylist(_ ids: [String], on displayID: String, model: AppViewModel) {
         model.selectedDisplayID = displayID
-        model.selectedLibraryAssetId = assetID
-        model.rotationEnabled = true
-        model.stopRotationTimer()
+        model.editPlaylist {
+            $0.items = ids
+            $0.options.isShuffled = false
+        }
+        model.startPlaylistTimer(false)
     }
 
     private func assignment(
-        _ assetID: String, mode: WallpaperDisplayMode = .fit, playing: Bool = true
+        _ assetID: String, mode: WallpaperDisplayMode = .fill, playing: Bool = true
     ) -> DisplayWallpaperAssignment {
         DisplayWallpaperAssignment(assetID: assetID, displayMode: mode, isPlaying: playing)
     }
@@ -575,7 +601,7 @@ private final class MultiDisplayPlayerSpy: WallpaperPlaying {
     private(set) var globalStopCount = 0
 
     func play(
-        asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+        asset: WallpaperAsset, on displayIDs: Set<String>,
         displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?
     ) throws {
         playCalls.append(.init(assetID: asset.id, displayIDs: displayIDs, mode: displayMode))
@@ -588,14 +614,14 @@ private final class MultiDisplayPlayerSpy: WallpaperPlaying {
     }
 
     func play(
-        asset: WallpaperAsset, on displayIDs: Set<String>, autoPauseWhenCovered: Bool,
+        asset: WallpaperAsset, on displayIDs: Set<String>,
         displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?,
         completion: @escaping (Result<Set<String>, Error>) -> Void
     ) throws {
         if defersReadiness {
             pendingRequests.append(PendingRequest(asset: asset, displayIDs: displayIDs, mode: displayMode, completion: completion))
         } else {
-            try play(asset: asset, on: displayIDs, autoPauseWhenCovered: autoPauseWhenCovered,
+            try play(asset: asset, on: displayIDs,
                      displayMode: displayMode, audioEnabled: audioEnabled, audioVolume: audioVolume)
             completion(.success(displayIDs))
         }
@@ -620,7 +646,7 @@ private final class MultiDisplayPlayerSpy: WallpaperPlaying {
     }
 
     func play(
-        asset: WallpaperAsset, autoPauseWhenCovered: Bool,
+        asset: WallpaperAsset,
         displayMode: WallpaperDisplayMode, audioEnabled: Bool?, audioVolume: Double?
     ) throws {
         XCTFail("Playback must specify its target displays")
@@ -645,7 +671,7 @@ private final class MultiDisplayPlayerSpy: WallpaperPlaying {
         XCTFail("Display mode changes must specify their target displays")
     }
 
-    func setAutoPauseWhenCovered(_ enabled: Bool) {}
+
 }
 
 @MainActor

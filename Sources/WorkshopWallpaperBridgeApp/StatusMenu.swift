@@ -4,56 +4,32 @@ import SwiftUI
 struct StatusMenu: View {
     @ObservedObject var model: AppViewModel
 
+    private var recent: [(id: String, title: String)] {
+        model.recentAssetIDs.compactMap { id in model.libraryAssets.first { $0.id == id }.map { (id, $0.title) } }
+    }
+
     var body: some View {
-        Button(model.L("menu.openSettings")) {
-            SettingsWindowCoordinator.shared.show(model: model)
-        }
-        Divider()
-        WallpaperDisplayPicker(model: model)
-        WallpaperDisplayModePicker(model: model)
-        Button(model.L("displays.identify")) { model.identifyDisplays() }
-            .disabled(model.connectedDisplays.isEmpty)
-        Button(model.L("displays.stop")) { model.stopSelectedPlayback() }
-        Divider()
-        Toggle(model.L("settings.interaction.toggle"), isOn: $model.wallpaperInteractionEnabled)
-        Toggle(model.L("settings.hideDesktopItems.toggle"), isOn: $model.hideDesktopItems)
-        Toggle(model.L("settings.openAtLogin"), isOn: $model.launchAtLogin)
-        Toggle(model.L("menu.autoPause"), isOn: $model.autoPauseWhenCovered)
-        Toggle(model.L("settings.animateScreenSaver"), isOn: $model.lockScreenAnimationEnabled)
-        Toggle(model.L("settings.autoCheckUpdates"), isOn: $model.automaticallyCheckForUpdates)
-        Button(model.L("menu.checkForUpdates")) {
-            model.checkForUpdates()
-        }
-        .disabled(model.isCheckingForUpdates)
-        if model.availableUpdate != nil {
-            Button(model.L("settings.downloadUpdate")) {
-                model.openAvailableUpdate()
+        Button(model.L("menu.changeWallpaper")) { open(.library) }
+        Menu(model.L("menu.recent")) {
+            ForEach(recent, id: \.id) { item in
+                Button(item.title) { model.selectAndApplyLibraryAsset(item.id) }
             }
         }
-        Button(model.L("menu.openLoginItems")) {
-            model.openLoginItemsSettings()
-        }
-        Button(model.L("menu.openScreenSaverSettings")) {
-            model.openScreenSaverSettings()
-        }
-        Button(model.L("menu.stopPlayback")) {
-            model.stopPlayback()
-        }
+        .disabled(recent.isEmpty)
+        Button(model.L("menu.changeScreenSaver")) { model.openScreenSaverSettings() }
         Divider()
-        Toggle(model.L("library.rotate"), isOn: $model.rotationEnabled)
-        Toggle(model.L("menu.shuffleRotation"), isOn: $model.rotationShuffle)
-        Button(model.L("menu.nextWallpaper")) {
-            model.nextWallpaper()
-        }
-        .disabled(!model.rotationEnabled)
-        Picker(model.L("menu.rotateEvery"), selection: $model.rotationInterval) {
-            ForEach(AppViewModel.rotationIntervalOptions, id: \.seconds) { option in
-                Text(model.L(option.key)).tag(option.seconds)
-            }
-        }
+        Button(model.L("menu.browseWorkshop")) { open(.workshop) }
+        Button(model.L("tab.settings")) { SettingsWindowCoordinator.shared.showSettings(model: model) }
         Divider()
-        Button(model.L("menu.quit")) {
-            NSApp.terminate(nil)
-        }
+        Button(model.L("menu.support")) { NSWorkspace.shared.open(SupportPage.url) }
+        Divider()
+        Toggle(model.L("menu.mute"), isOn: $model.isMuted).disabled(!model.wallpaperAudioEnabled)
+        Button(model.L(model.isPaused ? "menu.resume" : "menu.pause")) { model.isPaused.toggle() }
+        Button(model.L("menu.quit")) { NSApp.terminate(nil) }
+    }
+
+    private func open(_ page: BrowserRequest) {
+        model.requestedPage = page
+        SettingsWindowCoordinator.shared.show(model: model)
     }
 }

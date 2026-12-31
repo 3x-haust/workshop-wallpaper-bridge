@@ -65,7 +65,7 @@ final class SystemWallpaperMode {
             guard ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) else { return nil }
             return (try? await VideoPlaybackPreparation.prepare(url: url, assetID: asset.id)) ?? url
         case .scene:
-            return SceneVideoCache.freshCachedVideoURL(assetId: asset.id, sourceURL: url)
+            return SceneVideoCache.playableVideoURL(assetID: asset.id, propertySuffix: WallpaperPropertyOverrides.cacheSuffix(of: asset), sourceURL: url)
         default:
             return nil
         }
@@ -89,7 +89,7 @@ final class SystemWallpaperMode {
         SystemWallpaperExtensionLibrary.post(SystemWallpaperExtensionLibrary.libraryChangedNotification)
 
         let originalData = try Data(contentsOf: storeURL)
-        var root = try SystemWallpaperStore.decode(originalData)
+        let root = try SystemWallpaperStore.decode(originalData)
         let provided = SystemWallpaperStore.providedDisplays(in: root)
         let numbers = displayNumbers()
         let rendered = library.renderedChoices()
@@ -101,20 +101,7 @@ final class SystemWallpaperMode {
             return Set(choices.keys)
         }
 
-        if !SystemWallpaperStore.usesProvider(root) {
-            try fileManager.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try originalData.write(to: backupURL, options: .atomic)
-        }
-        let dropped = Set(provided.keys).subtracting(choices.keys)
-        if !dropped.isEmpty, let backup = try? SystemWallpaperStore.decode(Data(contentsOf: backupURL)) {
-            root = SystemWallpaperStore.restoring(displays: dropped, from: backup, in: root)
-        }
-        let mainDisplayID = NSScreen.main.flatMap(Self.displayID(for:))
-        let updated = try SystemWallpaperStore.selecting(
-            choices, in: root, connectedDisplayIDs: Set(numbers.keys), mainDisplayID: mainDisplayID
-        )
-        try SystemWallpaperStore.encode(updated).write(to: storeURL, options: .atomic)
-        try restartAgent()
+        try select(choices, in: root, readFrom: originalData, connected: Set(numbers.keys))
 
         for _ in 0..<40 {
             try await Task.sleep(for: .milliseconds(250))
@@ -127,6 +114,40 @@ final class SystemWallpaperMode {
         try originalData.write(to: storeURL, options: .atomic)
         try? restartAgent()
         throw ModeError.notConfirmed
+    }
+
+    /// The pictures macOS shows for this app now (display ID → file name).
+    func shownPictures() -> [String: String] {
+        guard let data = try? Data(contentsOf: storeURL), let root = try? SystemWallpaperStore.decode(data) else { return [:] }
+        return SystemWallpaperStore.providedDisplays(in: root).filter { UUID(uuidString: $0.value) == nil }
+    }
+
+    /// Makes these stills macOS's own picture on every desktop of their displays.
+    func show(_ pictures: [String: URL]) throws {
+        let choices = pictures.mapValues(SystemWallpaperStore.Choice.picture)
+        let originalData = try Data(contentsOf: storeURL)
+        let root = try SystemWallpaperStore.decode(originalData)
+        guard SystemWallpaperStore.providedDisplays(in: root) != choices.mapValues(\.choiceID) else { return }
+        try select(choices, in: root, readFrom: originalData, connected: Set(displayNumbers().keys))
+        library.prune(keeping: [])
+    }
+
+    /// Keeps what was there before the first change, for `restore`.
+    private func select(_ choices: [String: SystemWallpaperStore.Choice], in current: [String: Any], readFrom data: Data, connected: Set<String>) throws {
+        var root = current
+        if !SystemWallpaperStore.usesProvider(root) {
+            try fileManager.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: backupURL, options: .atomic)
+        }
+        let dropped = Set(SystemWallpaperStore.providedDisplays(in: root).keys).subtracting(choices.keys)
+        if !dropped.isEmpty, let backup = try? SystemWallpaperStore.decode(Data(contentsOf: backupURL)) {
+            root = SystemWallpaperStore.restoring(displays: dropped, from: backup, in: root)
+        }
+        let updated = try SystemWallpaperStore.selecting(
+            choices, in: root, connectedDisplayIDs: connected, mainDisplayID: NSScreen.main.flatMap(Self.displayID(for:))
+        )
+        try SystemWallpaperStore.encode(updated).write(to: storeURL, options: .atomic)
+        try restartAgent()
     }
 
     /// Gives every desktop this mode took back what it had before. Desktops the user

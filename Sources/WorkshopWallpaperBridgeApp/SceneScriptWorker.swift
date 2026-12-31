@@ -8,32 +8,58 @@ final class SceneScriptWorkerRuntime {
     private let context: JSContext
     private let handler: JSValue
     private let textMetrics = SceneTextMetrics()
-    static let maximumMessageBytes = 1_048_576
+    /// Room for the fonts and descriptions of large scenes.
+    static let maximumMessageBytes = 32 * 1_048_576
 
     init() throws {
-        guard let context = JSContext(),
-              let url = Bundle.module.url(forResource: "SceneScriptRuntime", withExtension: "js") else {
-            throw SceneScriptProcessError.unavailable
-        }
+        guard let context = JSContext() else { throw SceneScriptProcessError.unavailable }
         context.exceptionHandler = { _, _ in }
+        func load(_ name: String) throws -> JSValue {
+            guard let url = Bundle.module.url(forResource: name, withExtension: "js"),
+                  let value = context.evaluateScript(try String(contentsOf: url, encoding: .utf8)), !value.isUndefined, context.exception == nil else {
+                throw SceneScriptProcessError.unavailable
+            }
+            return value
+        }
         let metrics = textMetrics
-        let measure: @convention(block) (Int, String) -> [Double]? = { id, text in metrics.measure(id: id, text: text) }
-        context.setObject(measure, forKeyedSubscript: "__wwbMeasureText" as NSString)
-        let source = try String(contentsOf: url, encoding: .utf8)
-        guard let handler = context.evaluateScript(source), !handler.isUndefined, context.exception == nil else {
+        let measure: @convention(block) (Int, String) -> [Double]? = { id, values in metrics.measure(id: id, json: values) }
+        let prepare: @convention(block) (Int) -> Void = { id in metrics.prepare(id: id) }
+        let encode: @convention(block) (JSValue) -> String = { Self.bytes($0).base64EncodedString() }
+        guard let native = JSValue(newObjectIn: context) else { throw SceneScriptProcessError.unavailable }
+        native.setObject(measure, forKeyedSubscript: "measure" as NSString)
+        native.setObject(prepare, forKeyedSubscript: "prepare" as NSString)
+        native.setObject(encode, forKeyedSubscript: "encode" as NSString)
+        let runtime = try load("SceneScriptRuntime")
+        guard let handler = runtime.call(withArguments: [try load("SceneScriptMath"), try load("SceneScriptObjects"), native]), !handler.isUndefined, context.exception == nil else {
             throw SceneScriptProcessError.invalidResponse
         }
         self.context = context
         self.handler = handler
     }
 
+    /// The memory of a list of numbers a script filled.
+    private static func bytes(_ value: JSValue) -> Data {
+        guard let context = value.context?.jsGlobalContextRef, let object = JSValueToObject(context, value.jsValueRef, nil) else { return Data() }
+        if let start = JSObjectGetTypedArrayBytesPtr(context, object, nil) {
+            return Data(bytes: start + JSObjectGetTypedArrayByteOffset(context, object, nil), count: JSObjectGetTypedArrayByteLength(context, object, nil))
+        }
+        guard let start = JSObjectGetArrayBufferBytesPtr(context, object, nil) else { return Data() }
+        return Data(bytes: start, count: JSObjectGetArrayBufferByteLength(context, object, nil))
+    }
+
     func respond(to data: Data) throws -> Data {
-        guard data.count <= Self.maximumMessageBytes,
-              let input = String(data: data, encoding: .utf8) else { throw SceneScriptProcessError.invalidResponse }
+        guard data.count <= Self.maximumMessageBytes, var input = String(data: data, encoding: .utf8) else { throw SceneScriptProcessError.invalidResponse }
         context.exception = nil
-        if let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let configuration = request["configure"] as? [String: Any] { textMetrics.configure(configuration) }
-        guard let result = handler.call(withArguments: [input]), context.exception == nil,
+        if input.contains("\"configure\""), var request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           var configuration = request["configure"] as? [String: Any] {
+            textMetrics.configure(configuration)
+            // Scripts have no use for the fonts themselves.
+            if configuration.removeValue(forKey: "fonts") != nil {
+                request["configure"] = configuration
+                input = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+            }
+        }
+        guard let result = handler.call(withArguments: [input]), !result.isUndefined, context.exception == nil,
               let output = result.toString()?.data(using: .utf8), output.count <= Self.maximumMessageBytes else {
             throw SceneScriptProcessError.invalidResponse
         }
@@ -58,18 +84,20 @@ final class SceneScriptWorkerRuntime {
         defer { watchdog.cancel() }
         do {
             let runtime = try SceneScriptWorkerRuntime()
-            var pending = Data()
+            var pending = Data(), searched = 0
             while true {
                 let bytes = FileHandle.standardInput.availableData
                 guard !bytes.isEmpty else { return }
                 pending.append(bytes)
                 guard pending.count <= maximumMessageBytes + 1 else { return }
-                while let newline = pending.firstIndex(of: 10) {
+                while let newline = pending[(pending.startIndex + searched)...].firstIndex(of: 10) {
                     let request = Data(pending[..<newline])
                     pending.removeSubrange(...newline)
+                    searched = 0
                     let response = try autoreleasepool { try runtime.respond(to: request) }
                     try FileHandle.standardOutput.write(contentsOf: response + Data([10]))
                 }
+                searched = pending.count
             }
         } catch { _exit(65) }
     }
@@ -100,7 +128,8 @@ final class SceneScriptProcess: @unchecked Sendable {
 
     static func executableURL(in appBundle: Bundle = .main) -> URL? {
         if let url = appBundle.executableURL,
-           ["WorkshopWallpaperBridge", "Workshop Wallpaper Bridge"].contains(url.lastPathComponent) { return url }
+           ["WorkshopWallpaperBridge", "Workshop Wallpaper Bridge"].contains(url.lastPathComponent)
+            || appBundle.bundleIdentifier == "dev.3xhaust.WorkshopWallpaperBridge.dev" { return url }
         // XCTest executes in a bundle beside the SwiftPM executable.
         let executable = Bundle.module.bundleURL
         var directory = executable.deletingLastPathComponent()

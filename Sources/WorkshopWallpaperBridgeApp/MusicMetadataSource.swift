@@ -13,18 +13,19 @@ struct WallpaperMediaSnapshot: Sendable {
     var receivedAt = Date()
     var artwork: Data?
     var artworkRevision = ""
+    var artworkColors = ArtworkColors()
 
     func frame(at date: Date = Date()) -> [String: Any] {
         let elapsed = state == 1 ? max(0, min(3, date.timeIntervalSince(receivedAt))) : 0
         return ["enabled": enabled, "state": state, "title": title, "artist": artist,
                 "albumTitle": albumTitle, "albumArtist": albumArtist,
                 "position": min(duration.rounded(.down), max(0, position + elapsed)), "duration": duration.rounded(.down),
-                "hasThumbnail": artwork != nil, "artworkRevision": artworkRevision]
+                "hasThumbnail": artwork != nil, "artworkRevision": artworkRevision, "artworkColors": artworkColors.all.map { [$0.x, $0.y, $0.z] }]
     }
 }
 
-/// Reads the players' documented scripting interfaces. Never starts a player,
-/// changes playback, or injects code into an entitled system process.
+/// What is playing, for wallpapers that show it. macOS says it for every app; if it will not, the players' own
+/// scripting interfaces are read. Never starts a player or changes playback.
 @MainActor
 final class MusicMetadataSource: ObservableObject {
     static let shared = MusicMetadataSource()
@@ -33,6 +34,8 @@ final class MusicMetadataSource: ObservableObject {
     private var enabled = false
     private var consumers = Set<UUID>()
     private var timer: Timer?
+    private let reader = NowPlayingReader()
+    private var asksPlayers = false
     private var generation = 0
     private var inFlight = false
     private var preferredPlayer: String?
@@ -48,8 +51,15 @@ final class MusicMetadataSource: ObservableObject {
     private func reconcile() {
         generation += 1
         timer?.invalidate(); timer = nil
+        reader.stop()
         guard enabled, !consumers.isEmpty else {
             snapshot = WallpaperMediaSnapshot(); status = ""; cachedArtwork = nil; artworkKey = ""; return
+        }
+        guard asksPlayers else {
+            reader.onReport = { [weak self] report in self?.show(report.snapshot) }
+            reader.onUnavailable = { [weak self] in self?.asksPlayers = true; self?.reconcile() }
+            reader.start()
+            return
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
@@ -87,9 +97,26 @@ final class MusicMetadataSource: ObservableObject {
                 }
             }
             if next.artwork == nil { next.artwork = self.cachedArtwork }
-            if let data = next.artwork { next.artworkRevision = SHA256.hash(data: data).description }
-            self.snapshot = next; self.status = ""
+            self.show(next)
         }
+    }
+    private func show(_ next: WallpaperMediaSnapshot) {
+        var next = next
+        if let data = next.artwork {
+            if data == snapshot.artwork { next.artworkRevision = snapshot.artworkRevision; next.artworkColors = snapshot.artworkColors } else {
+                next.artworkRevision = SHA256.hash(data: data).description; next.artworkColors = Self.colors(of: data, revision: next.artworkRevision)
+            }
+        }
+        snapshot = next
+        if !status.isEmpty { status = "" }
+    }
+
+    private static var latestColors: (revision: String, colors: ArtworkColors)?
+    private static func colors(of data: Data, revision: String) -> ArtworkColors {
+        if let latestColors, latestColors.revision == revision { return latestColors.colors }
+        let colors = ArtworkColors(data)
+        latestColors = (revision, colors)
+        return colors
     }
 
     struct ReadResult: Sendable {
