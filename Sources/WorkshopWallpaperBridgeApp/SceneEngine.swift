@@ -438,10 +438,12 @@ final class SceneEngine {
         loudness = objects.compactMap { object in (object["id"] as? Int).flatMap { SceneEngineUser.name(in: object["volume"]) == nil ? nil : ($0, object) } }
 
         var format: CGLPixelFormatObj?, count: GLint = 0
-        let attributes: [CGLPixelFormatAttribute] = [
-            kCGLPFAOpenGLProfile, CGLPixelFormatAttribute(kCGLOGLPVersion_3_2_Core.rawValue), kCGLPFAAccelerated, kCGLPFAAllowOfflineRenderers, CGLPixelFormatAttribute(0)
-        ]
-        guard CGLChoosePixelFormat(attributes, &format, &count) == kCGLNoError, let format else { throw SceneEngineError.graphics("OpenGL is not available.") }
+        // A Mac without a graphics card, as a virtual one, draws with its processor.
+        for speed in [[kCGLPFAAccelerated, kCGLPFAAllowOfflineRenderers], []] where format == nil {
+            let attributes = [kCGLPFAOpenGLProfile, CGLPixelFormatAttribute(kCGLOGLPVersion_3_2_Core.rawValue)] + speed + [CGLPixelFormatAttribute(0)]
+            if CGLChoosePixelFormat(attributes, &format, &count) != kCGLNoError { format = nil }
+        }
+        guard let format else { throw SceneEngineError.graphics("OpenGL is not available.") }
         defer { CGLDestroyPixelFormat(format) }
         var created: CGLContextObj?
         guard CGLCreateContext(format, nil, &created) == kCGLNoError, let created else { throw SceneEngineError.graphics("OpenGL is not available.") }

@@ -62,7 +62,7 @@ final class LiveWebWallpaperTests: XCTestCase {
     }
 
     private func becomesTrue(_ view: RestrictedWebWallpaperView, _ expression: String) async throws -> Bool {
-        let deadline = Date().addingTimeInterval(6)
+        let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
             if (try? await view.webView.evaluateJavaScript(expression)) as? Bool == true { return true }
             try await Task.sleep(for: .milliseconds(40))
@@ -153,7 +153,7 @@ final class LiveWebWallpaperTests: XCTestCase {
     func testAPageKeepsWhatItSavedForItsDisplay() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "web-kept-\(UUID())"), storage = UUID()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root); try? await WKWebsiteDataStore.remove(forIdentifier: storage) }
+        addTeardownBlock { @MainActor in try? FileManager.default.removeItem(at: root); try? await WKWebsiteDataStore.remove(forIdentifier: storage) }
         let url = root.appending(path: "index.html")
         try "<script>window.before=localStorage.getItem('room');localStorage.setItem('room','kitchen');</script>".write(to: url, atomically: true, encoding: .utf8)
         for (kept, expected) in [(storage, "null"), (storage, "kitchen"), (nil, "null")] as [(UUID?, String)] {
