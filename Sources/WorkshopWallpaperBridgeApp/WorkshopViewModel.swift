@@ -8,7 +8,7 @@ final class WorkshopViewModel: ObservableObject {
     @Published private(set) var hasSavedSession = false
     /// A saved sign-in is waiting to try again after Steam could not be reached.
     @Published private(set) var isReconnecting = false
-    @Published private(set) var operation: String? { didSet { if operation == nil { loadNextRow() } } }
+    @Published private(set) var operation: String? { didSet { if operation == nil { continueWhenIdle() } } }
     @Published private(set) var rows: [String: WorkshopRow.Content] = [:]
     /// Items asked about, with their authors and scores.
     @Published private(set) var about: [String: WorkshopItem] = [:]
@@ -53,6 +53,9 @@ final class WorkshopViewModel: ObservableObject {
     private var heldCommand: SteamCommand?
     private var downloading: WorkshopItem?
     private var staging: URL?
+    private let root: URL
+    private var assetsStaging: URL?
+    private var assetsAnswer: CheckedContinuation<Bool, Never>?
     private var stopping = false
     private var isResuming = false
     private var resumeFailures = 0
@@ -72,6 +75,7 @@ final class WorkshopViewModel: ObservableObject {
          resumeDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)], limitDelay: Duration = .seconds(1800)) {
         self.limitDelay = limitDelay
         self.library = library
+        self.root = root
         self.userDefaults = userDefaults
         self.resumeDelays = resumeDelays
         filters = userDefaults.data(forKey: Self.filtersKey)
@@ -230,6 +234,12 @@ final class WorkshopViewModel: ObservableObject {
         return nil
     }
 
+    private func continueWhenIdle() {
+        loadNextRow()
+        // After the change that ended the operation is complete.
+        if library?.needsSceneAssets == true { Task { fetchNeededSceneAssets() } }
+    }
+
     private func loadNextRow() {
         guard rowRequestID == nil, requestID == nil, isAuthenticated, !stopping, let next = waiting.first else { return }
         let command: SteamCommand
@@ -306,6 +316,73 @@ final class WorkshopViewModel: ObservableObject {
             totalBytes = 0
             begin(SteamCommand(id: UUID().uuidString, command: "download", itemID: item.id, directory: directory.path), operation: "download")
         } catch { statusKey = "workshop.error.storage" }
+    }
+
+    // MARK: Scene assets
+
+    /// Gets the shared files of the account's own Wallpaper Engine once a scene needs them.
+    func fetchNeededSceneAssets() {
+        guard let library, library.needsSceneAssets else { return }
+        fetchSceneAssets()
+    }
+
+    func fetchSceneAssets() {
+        guard !isBusy, !stopping, isAuthenticated else { return }
+        operation = "assets"
+        Task {
+            _ = await downloadSceneAssets()
+            finishApplication()
+        }
+    }
+
+    /// Part of a running operation, which goes on afterwards unless the connection was stopped.
+    private func downloadSceneAssets() async -> Bool {
+        guard let library, isAuthenticated, !stopping else { return false }
+        operation = "assets"
+        statusKey = "workshop.working.assets"
+        completedBytes = 0
+        totalBytes = 0
+        library.sceneAssetsWereRequested()
+        let directory = root.appending(path: Self.assetsStagingPrefix + UUID().uuidString, directoryHint: .isDirectory)
+        do {
+            removeSceneAssetsStaging()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch {
+            statusKey = "workshop.error.storage"
+            return false
+        }
+        assetsStaging = directory
+        let command = SteamCommand(id: UUID().uuidString, command: "assets", directory: directory.path)
+        requestID = command.id
+        let isComplete = await withCheckedContinuation { answer in
+            assetsAnswer = answer
+            if rowRequestID == nil { send(command) } else { heldCommand = command }
+        }
+        guard !stopping else { return false }
+        defer { removeSceneAssetsStaging() }
+        guard isComplete else { return false }
+        do {
+            try library.installSceneAssets(from: directory.appending(path: "assets", directoryHint: .isDirectory))
+            statusKey = "workshop.assets.ready"
+            return true
+        } catch {
+            statusKey = "workshop.error.assets"
+            return false
+        }
+    }
+
+    private func answerSceneAssets(_ isComplete: Bool) {
+        assetsAnswer?.resume(returning: isComplete)
+        assetsAnswer = nil
+    }
+
+    private static let assetsStagingPrefix = ".scene-assets-"
+
+    /// Also those an earlier run of the app left behind.
+    private func removeSceneAssetsStaging() {
+        assetsStaging = nil
+        let found = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        for url in found where url.lastPathComponent.hasPrefix(Self.assetsStagingPrefix) { try? FileManager.default.removeItem(at: url) }
     }
 
     func retryDownload() {
@@ -422,7 +499,7 @@ final class WorkshopViewModel: ObservableObject {
             about[item.id] = item
             if self.item(item.id) != nil { pageDetails[item.id] = item }
             finishRequest(status: "workshop.detail.ready")
-        case "progress" where operation == "download":
+        case "progress" where operation == "download" || operation == "assets":
             completedBytes = event.completed ?? 0
             totalBytes = UInt64(max(0, event.total ?? 0))
         case "completed" where operation == "download":
@@ -453,11 +530,17 @@ final class WorkshopViewModel: ObservableObject {
                     finishApplication()
                 } catch { fail("workshop.error.project") }
             }
+        case "completed" where operation == "assets":
+            requestID = nil
+            answerSceneAssets(true)
         case "error":
             switch event.code?.lowercased() {
             case "disconnected": helperExited()
             case "credentialstoragefailed": stop(status: "workshop.error.storage", deleteCredentials: false)
-            default: fail(Self.errorKey(event.code))
+            default:
+                let key = Self.errorKey(event.code)
+                let assetsKey = key == "workshop.error.access" ? "workshop.error.assets.access" : "workshop.error.assets"
+                fail(operation == "assets" && key != "workshop.error.authentication" ? assetsKey : key)
             }
         default:
             fail("workshop.error.protocol")
@@ -479,6 +562,12 @@ final class WorkshopViewModel: ObservableObject {
             return
         }
         // A completed request error does not invalidate an otherwise live Steam session.
+        if operation == "assets" {
+            requestID = nil
+            statusKey = key
+            answerSceneAssets(false)
+            return
+        }
         applicationIntent = nil
         downloadIntent = nil
         pendingSelectionID = nil
@@ -561,8 +650,10 @@ final class WorkshopViewModel: ObservableObject {
         qrURL = nil
         authPrompt = nil
         retryItem = downloading ?? retryItem
+        answerSceneAssets(false)
         Task {
             await client.stop()
+            if assetsStaging != nil { removeSceneAssetsStaging() }
             var finalStatus = discardStaging(status: status)
             if deleteCredentials {
                 do { try authentication.deleteSavedSession() }
@@ -581,7 +672,7 @@ final class WorkshopViewModel: ObservableObject {
 
     func selectDownload(_ id: String) {
         guard let download = downloads.first(where: { $0.id == id }), !stopping else { return }
-        guard !isBusy || ["download", "finalizing", "inspecting", "importing"].contains(operation) else { return }
+        guard !isBusy || ["download", "finalizing", "inspecting", "importing", "assets"].contains(operation) else { return }
         requestedPlaybackID = nil
         applicationIntent = library?.beginApplicationIntent()
         selectedDownloadID = id
@@ -625,6 +716,15 @@ final class WorkshopViewModel: ObservableObject {
                 statusKey = "workshop.play.unsupported"
                 return
             }
+            var missingAssets: String?
+            if retained.kind == .scene, SceneEngineRendererConfiguration.assetsDirectoryURL() == nil {
+                // Without them the scene is prepared as far as it goes.
+                if await !downloadSceneAssets() {
+                    missingAssets = statusKey
+                    library.sceneAssetsWereRefused(for: retained.id)
+                }
+                guard isCurrentIntent(intent), !stopping else { return }
+            }
             operation = "preparing"
             statusKey = "workshop.working.preparing"
             preparationProgress = nil
@@ -635,8 +735,8 @@ final class WorkshopViewModel: ObservableObject {
                 }
             } catch {
                 if isCurrentIntent(intent) {
-                    statusKey = error is SceneVideoRenderError
-                        ? "workshop.error.prepare.renderer" : "workshop.error.prepare"
+                    statusKey = missingAssets ?? (error is SceneVideoRenderError
+                        ? "workshop.error.prepare.renderer" : "workshop.error.prepare")
                 }
                 return
             }
@@ -651,6 +751,8 @@ final class WorkshopViewModel: ObservableObject {
     }
 
     private func finishApplication() {
+        // Stopping clears the rest by itself.
+        guard !stopping else { return }
         let id = applicationIntent == library?.applicationIntentID ? pendingSelectionID : nil
         pendingSelectionID = nil
         operation = nil

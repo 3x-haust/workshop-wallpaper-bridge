@@ -52,6 +52,12 @@ Workshop Wallpaper Bridge가 도움이 되었다면 [Patreon](https://www.patreo
 
 ## 사용 방법
 
+Steam을 쓰는 경우(계정에 Wallpaper Engine이 있어야 합니다):
+
+1. 메뉴바 아이콘에서 **배경화면 변경**을 누르고 **창작마당**을 엽니다.
+2. 오른쪽 위 Steam 계정 버튼으로 로그인합니다.
+3. 배경화면을 고르고 **다운로드 후 적용**을 누릅니다. 씬을 처음 받을 때 씬에 필요한 공통 파일(약 80MB)도 한 번 같이 받습니다.
+
 로컬에 복사한 Wallpaper Engine 프로젝트를 쓰는 경우:
 
 1. Windows에서 Workshop 폴더를 찾습니다.
@@ -125,9 +131,9 @@ Settings 탭의 **Language** 선택기로 앱 UI 텍스트를 **System**, **한�
 ~/Library/Application Support/WorkshopWallpaperBridge
 ```
 
-### Steam 창작마당(개발 중)
+### Steam 창작마당
 
-Steam 연동은 개발 중이며, 패키징된 앱의 로그인부터 재생까지 전체 흐름은 아직 미검증입니다. 최신 공개 릴리즈에 포함되어 있다는 뜻은 아닙니다.
+공식 클라이언트가 아니며, Steam 쪽 동작이 바뀔 수 있습니다.
 
 1. **창작마당**을 열고 오른쪽 위 Steam 계정 버튼에서 QR 코드 또는 Steam 계정과 Steam Guard로 로그인합니다. Wallpaper Engine(앱 ID `431960`)에 대해 해당 계정이 접근 권한을 가진 콘텐츠만 받습니다.
 2. 썸네일을 둘러보거나 검색하고 인기·최신·평가순으로 정렬합니다. **필터**에서 연령·형식·장르·해상도와 검수 승인·오디오 반응 등의 기능을 포함·제외·무관으로 조합합니다. 기본값은 전체 이용가만 포함하고 주의 필요·성인을 제외하며, 초기화하면 이 값으로 돌아갑니다. 설정은 앱을 다시 켜도 유지됩니다. 작품 태그가 부정확할 수 있으며 Steam 커뮤니티 콘텐츠 설정은 별개입니다. 숫자 버튼으로 페이지를 선택하며 현재 페이지는 강조됩니다. 페이지를 성공적으로 바꾸면 목록 맨 위로 이동합니다. 항목을 선택하면 미리보기와 상세 정보가 표시됩니다. 현재 검색 결과에서 이미 상세 정보를 받은 항목을 다시 선택하면 서버를 다시 기다리지 않고 표시합니다. 검색·페이지·필터 변경이나 재로그인을 시작하면 이 메모리 캐시를 비웁니다. 호환성 안내는 미리보기 도움말에서 확인하며 지원 배지와 문제 목록은 그대로 표시됩니다.
@@ -136,7 +142,7 @@ Steam 연동은 개발 중이며, 패키징된 앱의 로그인부터 재생까�
 5. **다운로드 후 적용**에는 라이브러리 가져오기와 필요한 씬 렌더링이 포함됩니다. 준비가 끝나면 적용하며, 다음 적용부터 유효한 렌더 캐시를 재사용합니다. 별도의 창 전체 하단 상태줄 없이 창작마당과 좁은 창의 상세 화면에서 진행률·오류·취소·재시도를 확인할 수 있습니다. 배경화면을 멈추려면 메뉴 막대 메뉴의 **일시정지**를 사용합니다. 씬 영상 생성 실패는 다운로드 실패와 구분하여 표시하며 저장된 라이브러리 사본과 기존 배경화면은 유지합니다. 준비를 취소하면 적용하지 않지만 실행 중인 공유 렌더 작업은 캐시 생성을 마칠 수 있으며, 그동안 해당 항목의 삭제는 막습니다. 같은 항목 ID가 이미 있으면 기존 라이브러리 사본을 연결·선택하며 덮어쓰지 않습니다.
 6. 지원되는 설치 항목은 선택하면 바로 적용됩니다. 미지원 항목도 상세를 확인할 수 있으며, 추가 변환은 **설치됨**에서 진행합니다. 새 콘텐츠가 준비되기 전에는 이전 배경화면을 유지합니다. 아래 지원 범위가 그대로 적용됩니다.
 
-**다운로드 성공은 재생 성공이 아닙니다.** 미지원 형식·씬 기능이나 엔진 자산 누락으로 재생되지 않거나 미리보기만 표시될 수 있습니다. 이 연동은 공식 Wallpaper Engine 호환성을 보장하거나 기존 씬 지원 범위를 넓히지 않습니다.
+**다운로드 성공은 재생 성공이 아닙니다.** 미지원 형식·씬 기능이나 씬 파일 누락으로 재생되지 않거나 미리보기만 표시될 수 있습니다. 이 연동은 공식 Wallpaper Engine 호환성을 보장하거나 기존 씬 지원 범위를 넓히지 않습니다.
 
 다운로드는 가져온 라이브러리 사본과 별도로 저장합니다.
 
@@ -168,9 +174,9 @@ Steam 보조 프로그램은 [SteamRE/DepotDownloader 3.4.0](https://github.com/
 | `.webm`, `.mkv`, `.avi` 동영상 | 로컬 `ffmpeg`로 변환 후 재생 |
 | `index.html` 웹 월페이퍼 | 로컬 WebView에서 마우스 조작, WebGL, 기본 사용자 설정, 시스템 오디오 콜백 지원 |
 | `.jpg`, `.png`, `.gif`, `.heic` 이미지 | 정적 데스크톱 레이어로 표시 |
-| `scene.pkg` 또는 묶지 않은 `scene.json` 씬 월페이퍼 | 본인의 Wallpaper Engine `assets` 폴더를 고르면 대부분의 씬을 내장 엔진이 실시간으로 그립니다. 그릴 수 없는 씬은 렌더링한 영상, 기본 네이티브 화면, 미리보기 순으로 대신합니다. |
+| `scene.pkg` 또는 묶지 않은 `scene.json` 씬 월페이퍼 | 대부분의 씬을 내장 엔진이 실시간으로 그립니다. 필요한 공통 파일은 Steam에 로그인하면 본인의 Wallpaper Engine에서 받습니다. 그릴 수 없는 씬은 렌더링한 영상, 기본 네이티브 화면, 미리보기 순으로 대신합니다. |
 
-scene 지원은 완전하지 않습니다. 내장 엔진은 2D·3D 씬, 모델, 퍼펫 워프 캐릭터, 그림자와 빛 번짐이 있는 조명, 카메라 이동을 그립니다. HDR 블룸은 Wallpaper Engine처럼 설정의 후처리를 울트라로 두면 그립니다. 셰이더는 사용자가 가져온 Wallpaper Engine `assets` 폴더에서 읽으므로, Wallpaper Engine이 업데이트되면 폴더를 다시 복사해야 최신 모습이 됩니다. 드물게 쓰이는 파티클·스크립트 기능은 다르게 보일 수 있습니다. 지원하는 스크립트는 [SceneScript 호환 범위](docs/scenescript-compatibility.md)에 있으며, Windows 엔진 전체와의 호환을 보장하지 않습니다.
+scene 지원은 완전하지 않습니다. 내장 엔진은 2D·3D 씬, 모델, 퍼펫 워프 캐릭터, 그림자와 빛 번짐이 있는 조명, 카메라 이동을 그립니다. HDR 블룸은 Wallpaper Engine처럼 설정의 후처리를 울트라로 두면 그립니다. 셰이더는 사용자가 가져온 Wallpaper Engine `assets` 폴더에서 읽으므로, Wallpaper Engine이 업데이트되면 설정의 **Steam에서 받기**를 누르거나 폴더를 다시 복사해야 최신 모습이 됩니다. 드물게 쓰이는 파티클·스크립트 기능은 다르게 보일 수 있습니다. 지원하는 스크립트는 [SceneScript 호환 범위](docs/scenescript-compatibility.md)에 있으며, Windows 엔진 전체와의 호환을 보장하지 않습니다.
 
 **재생 및 조작**을 누르면 씬·웹을 마우스와 키보드로 조작할 수 있습니다. 조작 설정은 재시작 후에도 유지되며, 바탕화면 아이콘을 사용하려면 메뉴바에서 끄세요. 배경 창이 비활성 상태여도 큐브 초기화와 원소 확대 같은 웹 애니메이션이 진행됩니다. 클릭으로 요청한 온라인 설명은 **브라우저에서 열기** 버튼으로 볼 수 있으며, 웹 월페이퍼는 Wallpaper Engine처럼 온라인 리소스를 불러올 수 있지만, 자기 폴더 밖의 파일은 읽지 못합니다. **시스템 소리에 반응**은 macOS 캡처 권한을 받아 소리를 기기에서 분석하며 **Play wallpaper audio**와는 별도 설정입니다. 설정과 직접 작성한 예제는 [호환 범위 안내](docs/scenescript-compatibility.md)를 참고하세요.
 
@@ -194,13 +200,14 @@ scene 지원은 완전하지 않습니다. 내장 엔진은 2D·3D 씬, 모델, 
 
 `wwbctl attach-scene-video <asset-id> <video-file>`는 여전히 진단이나 비교 workflow용 로컬 reference cache만 저장하며, 자동 렌더-투-비디오 캐시와는 무관합니다.
 
-비디오 렌더링 경로에는 번들된 renderer subprocess, Homebrew 실행 라이브러리(`brew install lz4 sdl2 ffmpeg glfw glew mpv freetype`), 그리고 사용자가 자기 Windows 설치본에서 복사한 Wallpaper Engine runtime `assets` 폴더가 필요합니다(Workshop Wallpaper Bridge는 이 파일들을 다운로드하거나 함께 배포하지 않습니다):
+비디오 렌더링 경로에는 번들된 renderer subprocess, Homebrew 실행 라이브러리(`brew install lz4 sdl2 ffmpeg glfw glew mpv freetype`), 그리고 내장 엔진과 마찬가지로 Wallpaper Engine runtime `assets` 폴더가 필요합니다:
 
-- 앱에서: **Scene Engine Assets** -> **Choose Assets Folder...**에서 복사한 `steamapps/common/wallpaper_engine/assets` 내용 폴더를 선택하세요.
+- Steam에 로그인되어 있으면 씬이 처음 필요로 할 때 앱이 Steam에서 Mac으로 받습니다. Steam은 Wallpaper Engine을 가진 계정에만 이 파일을 줍니다. 배경화면 편집기용 모델은 빼서 400MB 대신 약 80MB만 받습니다. **설정 > 일반**의 **Steam에서 받기**로 다시 받을 수 있습니다.
+- Steam 없이 쓰려면 본인의 Windows 설치본에서 `steamapps/common/wallpaper_engine/assets`를 복사해 같은 곳에서 선택하세요.
 - CLI/개발 실행에서는 `WWB_SCENE_ENGINE_ASSETS_DIR=/path/to/assets`가 앱 설정보다 우선하며, 그 외에는 `~/Library/Application Support/WorkshopWallpaperBridge/wallpaper-engine-assets`를 확인합니다.
 - 렌더링 구성 요소가 없으면 호환 캐시 영상, 완전하게 표시할 수 있는 기본 네이티브 씬, 프로젝트 미리보기 순으로 사용합니다.
 - 캐시된 scene 비디오는 asset별로 `~/Library/Application Support/WorkshopWallpaperBridge/SceneVideoCache/`에 저장되며, 원본 `scene.pkg`가 바뀌면 자동으로 다시 만들어집니다.
-- 인증 기반 창작마당 다운로드는 Wallpaper Engine runtime assets를 제공하지 않습니다. 이 프로젝트는 제작자 asset을 재배포하거나 Steam content를 번들하지 않습니다. renderer binary는 별도 GPL component이며 자체 source notice가 필요합니다.
+- 이 프로젝트는 제작자 asset을 재배포하거나 Steam content를 번들하지 않습니다. renderer binary는 별도 GPL component이며 자체 source notice가 필요합니다.
 
 **음악 정보 표시**는 브라우저의 YouTube, Music, Spotify처럼 macOS에 재생 정보를 알리는 모든 앱의 제목·가수·그림·재생 시간을 보여 줍니다. macOS가 정보를 주지 않으면 자동화 권한을 받아 Music·Spotify에서 읽습니다.
 
@@ -291,7 +298,7 @@ bash Scripts/package-app.sh
 
 패키지는 Wallpaper Engine runtime assets를 절대 포함하지 않습니다:
 
-- 본인의 Windows Wallpaper Engine `steamapps/common/wallpaper_engine/assets` 내용 폴더를 복사한 뒤, 앱의 **Scene Engine Assets** -> **Choose Assets Folder...**에서 선택하세요.
+- 위 「scene 재생 동작 방식」대로 Wallpaper Engine을 가진 계정으로 Steam에서 받거나, 복사한 폴더를 사용합니다.
 - CLI/개발 실행에서는 `WWB_SCENE_ENGINE_ASSETS_DIR`가 앱 설정보다 우선하며, 기본 fallback은 `~/Library/Application Support/WorkshopWallpaperBridge/wallpaper-engine-assets`입니다.
 - `swift run wwbctl doctor`로 renderer binary와 필수 engine asset 파일의 사용 가능 여부를 확인할 수 있습니다.
 
@@ -365,7 +372,7 @@ Workshop Wallpaper Bridge는 월페이퍼 재생과 가져온 라이브러리를
 - 완전한 `scene.pkg` 런타임 또는 공식 Wallpaper Engine 호환성을 주장하지 않습니다. 다운로드만으로 재생 가능성이 입증되지는 않습니다.
 - 제작자 asset을 업로드, 공유, 재배포하지 않습니다.
 - 원본으로 복사해 온 Workshop 폴더를 수정하지 않습니다.
-- Wallpaper Engine runtime `assets`를 다운로드하거나 번들하지 않습니다. 사용자가 위 안내대로 자신의 설치본에서 준비해야 합니다.
+- Wallpaper Engine runtime `assets`를 앱에 넣거나 나눠 주지 않습니다. 사용자가 Wallpaper Engine을 가진 계정으로 Steam에서 받거나 자신의 설치본에서 복사합니다.
 
 Workshop Wallpaper Bridge는 Valve, Steam, Wallpaper Engine과 관련이 없는 비공식 프로젝트입니다. Wallpaper Engine은 해당 소유자의 상표입니다.
 

@@ -117,20 +117,13 @@ internal static class HelperProgram
                         Emit(id, "detail", new { item });
                         break;
                     }
-                    var directory = Text(request, "directory");
-                    try
-                    {
-                        using var boundary = new SafeDirectory(directory);
-                        if (Directory.EnumerateFileSystemEntries(boundary.Root).Any()) throw new HelperFailure("unsafePath");
-                        DownloadIO.Boundary = boundary;
-                        ContentDownloader.Config.InstallDirectory = boundary.Root;
-                        DepotConfigStore.Instance = null;
-                        await ContentDownloader.DownloadPubfileAsync(431960, numericID);
-                        boundary.CheckRoot();
-                        RequireLogin();
-                    }
-                    finally { DownloadIO.Boundary = null; }
+                    await DownloadInto(Text(request, "directory"), () => ContentDownloader.DownloadPubfileAsync(431960, numericID));
                     Emit(id, "completed", new { itemID });
+                    break;
+                case "assets":
+                    RequireLogin();
+                    await DownloadInto(Text(request, "directory"), SceneAssets.DownloadAsync);
+                    Emit(id, "completed", new { });
                     break;
                 default: throw new HelperFailure("invalidRequest");
             }
@@ -138,6 +131,22 @@ internal static class HelperProgram
         catch (HelperFailure error) { Error(id, error.Code); }
         catch (ContentDownloaderException) { Error(id, "downloadFailed"); }
         catch { Error(id, "requestFailed"); }
+    }
+
+    private static async Task DownloadInto(string directory, Func<Task> download)
+    {
+        try
+        {
+            using var boundary = new SafeDirectory(directory);
+            if (Directory.EnumerateFileSystemEntries(boundary.Root).Any()) throw new HelperFailure("unsafePath");
+            DownloadIO.Boundary = boundary;
+            ContentDownloader.Config.InstallDirectory = boundary.Root;
+            DepotConfigStore.Instance = null;
+            await download();
+            boundary.CheckRoot();
+            RequireLogin();
+        }
+        finally { DownloadIO.Boundary = null; }
     }
 
     internal static SteamKit2.Internal.CPublishedFile_QueryFiles_Request BuildSearchRequest(JsonElement request)

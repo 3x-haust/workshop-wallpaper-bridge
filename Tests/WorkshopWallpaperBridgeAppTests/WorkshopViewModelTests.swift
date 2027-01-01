@@ -1154,6 +1154,151 @@ final class WorkshopViewModelTests: XCTestCase {
         XCTAssertTrue(WorkshopViewModel.validID("893418273"))
     }
 
+    // MARK: Scene files
+
+    func testADownloadedSceneWaitsForTheSceneFilesOfTheAccount() async throws {
+        let home = try withoutSceneAssets()
+        var hadAssets: Bool?
+        let fixture = try makeFixture(scenePreparer: { _, _ in hadAssets = SceneEngineRendererConfiguration.assetsDirectoryURL(environment: [:]) != nil })
+        try startSceneDownload(fixture)
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        let command = try XCTUnwrap(fixture.client.commands.last)
+        XCTAssertEqual(fixture.model.operation, "assets")
+        XCTAssertNil(hadAssets, "Nothing is prepared before the files are there")
+        fixture.client.emit(SteamEvent(id: command.id, type: "progress", total: 90, completed: 30))
+        XCTAssertEqual(fixture.model.completedBytes, 30)
+        XCTAssertEqual(fixture.model.totalBytes, 90)
+        let staging = URL(filePath: try XCTUnwrap(command.directory))
+        try writeSceneAssets(staging)
+        fixture.client.emit(SteamEvent(id: command.id, type: "completed"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertEqual(hadAssets, true)
+        XCTAssertEqual(fixture.player.playedID, fixture.model.selectedDownloadID)
+        XCTAssertEqual(URL(filePath: fixture.library.sceneAssetsDirectory).resolvingSymlinksInPath(), home.resolvingSymlinksInPath())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.path))
+        XCTAssertEqual(fixture.client.commands.filter { $0.command == "assets" }.count, 1)
+    }
+
+    func testAnAccountWithoutWallpaperEngineIsToldSoAndStaysConnected() async throws {
+        _ = try withoutSceneAssets()
+        let fixture = try makeFixture(scenePreparer: { _, _ in throw SteamBridgeError.noProject })
+        try startSceneDownload(fixture)
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        let command = try XCTUnwrap(fixture.client.commands.last)
+        fixture.client.emit(SteamEvent(id: command.id, type: "error", code: "accessDenied"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertTrue(fixture.model.isAuthenticated)
+        XCTAssertEqual(fixture.model.statusKey, "workshop.error.assets.access", "The reason, not what followed from it")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(command.directory)))
+
+        fixture.model.fetchSceneAssets()
+        await waitUntil { fixture.client.commands.filter { $0.command == "assets" }.count == 2 }
+        fixture.client.emit(SteamEvent(id: fixture.client.commands.last!.id, type: "error", code: "accessDenied"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertEqual(fixture.model.statusKey, "workshop.error.assets.access")
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(fixture.client.commands.filter { $0.command == "assets" }.count, 2, "A refusal is not repeated by itself")
+    }
+
+    func testARefusalIsNotRepeatedWhenTheSceneStillPlays() async throws {
+        _ = try withoutSceneAssets()
+        let fixture = try makeFixture(scenePreparer: { _, _ in })
+        try startSceneDownload(fixture)
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        fixture.client.emit(SteamEvent(id: fixture.client.commands.last!.id, type: "error", code: "accessDenied"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertEqual(fixture.player.playedID, fixture.model.selectedDownloadID)
+        for _ in 0..<50 { await Task.yield() }
+        XCTAssertEqual(fixture.client.commands.filter { $0.command == "assets" }.count, 1)
+    }
+
+    func testCancellingTheSceneFilesLeavesNothingBehind() async throws {
+        let home = try withoutSceneAssets()
+        let fixture = try makeFixture()
+        authenticate(fixture)
+        fixture.model.fetchSceneAssets()
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        let staging = URL(filePath: try XCTUnwrap(fixture.client.commands.last?.directory))
+        try writeSceneAssets(staging)
+        XCTAssertTrue(fixture.model.canCancel)
+        fixture.model.cancel()
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        XCTAssertEqual(fixture.model.statusKey, "workshop.cancelled")
+    }
+
+    func testIncompleteSceneFilesAreNotKept() async throws {
+        let home = try withoutSceneAssets()
+        let fixture = try makeFixture()
+        authenticate(fixture)
+        fixture.model.fetchSceneAssets()
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        fixture.client.emit(SteamEvent(id: fixture.client.commands.last!.id, type: "completed"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertEqual(fixture.model.statusKey, "workshop.error.assets")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+    }
+
+    /// Played first, signed in afterwards: nobody has to choose the scene again.
+    func testASceneOfTheLibraryPlaysOnceSigningInBroughtItsFiles() async throws {
+        _ = try withoutSceneAssets()
+        let fixture = try makeFixture()
+        let project = try temporaryDirectory()
+        try writeScene(project)
+        let scene = try XCTUnwrap(try WallpaperScanner().scan(root: project).assets.first)
+        let kept = try await fixture.library.importAssets([scene], preservingExisting: true)
+        let id = try XCTUnwrap(kept.first?.id)
+        XCTAssertEqual(kept.first?.kind, .scene)
+        fixture.library.selectLibraryAssets([id])
+        _ = fixture.library.playSelected()
+        fixture.player.handler?(.failed(assetID: id, message: "No files"))
+        XCTAssertFalse(fixture.client.commands.contains { $0.command == "assets" })
+        fixture.player.playedID = nil
+
+        authenticate(fixture)
+        await waitUntil { fixture.client.commands.last?.command == "assets" }
+        let command = try XCTUnwrap(fixture.client.commands.last)
+        try writeSceneAssets(URL(filePath: try XCTUnwrap(command.directory)))
+        fixture.client.emit(SteamEvent(id: command.id, type: "completed"))
+        await waitUntil { !fixture.model.isBusy }
+        XCTAssertEqual(fixture.player.playedID, id)
+        XCTAssertEqual(fixture.model.statusKey, "workshop.assets.ready")
+    }
+
+    /// Where the files go, which do not exist yet, whatever this Mac has.
+    private func withoutSceneAssets() throws -> URL {
+        let home = try temporaryDirectory().appending(path: "scene-files")
+        let earlier = (SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL, SceneEngineRendererConfiguration.overrideAssetsPath)
+        SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL = home
+        SceneEngineRendererConfiguration.overrideAssetsPath = nil
+        addTeardownBlock { @MainActor in
+            (SceneEngineRendererConfiguration.overrideDefaultAssetsDirectoryURL, SceneEngineRendererConfiguration.overrideAssetsPath) = earlier
+        }
+        return home
+    }
+
+    private func writeSceneAssets(_ staging: URL) throws {
+        for path in SceneEngineRendererConfiguration.requiredAssetPaths {
+            let file = staging.appending(path: "assets").appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: file)
+        }
+    }
+
+    private func writeScene(_ directory: URL) throws {
+        try Data(#"{"title":"Scene","type":"scene","file":"scene.json"}"#.utf8).write(to: directory.appending(path: "project.json"))
+        try Data(#"{"camera":{},"general":{"orthogonalprojection":{"width":64,"height":64}},"objects":[{"id":1,"text":{"value":"Clock"}}]}"#.utf8).write(to: directory.appending(path: "scene.json"))
+    }
+
+    private func startSceneDownload(_ fixture: Fixture) throws {
+        authenticate(fixture)
+        fixture.model.download(item())
+        let command = try XCTUnwrap(fixture.client.commands.last)
+        try writeScene(URL(filePath: try XCTUnwrap(command.directory)))
+        fixture.client.emit(SteamEvent(id: command.id, type: "completed", itemID: item().id))
+    }
+
     private struct Fixture {
         let root: URL
         let library: AppViewModel

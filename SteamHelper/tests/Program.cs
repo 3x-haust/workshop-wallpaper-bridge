@@ -52,6 +52,7 @@ internal static class Tests
             await Test("overlapping authentication callbacks cannot poll twice or restart after disconnect", Authentication);
             await Test("guard IPC carries only fixed prompts and handles cancellation", Guard);
             await Test("CDN authentication completes every caller on success, rejection and cancellation", () => CDNAuthTests.Run(Report));
+            await Test("scene files leave out the editor's models and everything outside assets", SceneFiles);
             Report.WriteLine($"PASS {passed} tests");
             return 0;
         }
@@ -85,6 +86,15 @@ internal static class Tests
         throw new Exception("Expected typed failure: " + code);
     }
     private static string[] BadNames(string outside) => [outside, "../outside.txt", "nested/../../outside.txt", "", " ", "C:\\outside.txt", "..\\outside.txt", "nested\\..\\outside.txt", "/absolute", "//host/path", "a//b", "a/./b", ".DepotDownloader/depot.config"];
+
+    private static Task SceneFiles()
+    {
+        foreach (var name in new[] { "assets/shaders/genericimage2.frag", "assets/materials/util/combine.json", "Assets/fonts/a.ttf", "assets/datasets2/a" })
+            Equal(true, SceneAssets.Files.IsMatch(name));
+        foreach (var name in new[] { "assets", "assets/", "assets/datasets", "assets/datasets/model.onnx", "wallpaper64.exe", "bin/assets/a.dll", "../assets/a" })
+            Equal(false, SceneAssets.Files.IsMatch(name));
+        return Task.CompletedTask;
+    }
 
     private static async Task WebPaths()
     {

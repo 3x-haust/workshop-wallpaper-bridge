@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory(prefix="wwb-helper-ipc-") as scratch:
             exchange("search", ("authenticationRequired", "Sign in to Steam to continue."), query="fixture-secret", page=1)
         exchange("details", ("authenticationRequired", "Sign in to Steam to continue."), itemID="123")
         exchange("download", ("authenticationRequired", "Sign in to Steam to continue."), itemID="123", directory="fixture-secret")
+        exchange("assets", ("authenticationRequired", "Sign in to Steam to continue."), directory="fixture-secret")
         exchange("fixture-secret", ("invalidRequest", "The helper request is invalid."), password="fixture-secret")
         exchange("guard", ("invalidRequest", "The helper request is invalid."), code="fixture-secret")
         exchange("loginPassword", ("invalidRequest", "The helper request is invalid."), username="", password="fixture-secret")

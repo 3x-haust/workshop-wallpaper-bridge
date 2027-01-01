@@ -280,8 +280,8 @@
 "settings.scene.choose" = "Assets 폴더 선택...";
 "settings.scene.choose.message" = "Wallpaper Engine assets 폴더의 내용을 선택하세요.";
 "settings.scene.reset" = "초기화";
-"settings.scene.help.body" = "Windows에 설치된 steamapps/common/wallpaper_engine/assets 폴더의 내용을 복사하세요.";
-"settings.scene.status.unset" = "아직 고르지 않았어요. 장면을 재생하려면 내 Wallpaper Engine의 assets 폴더가 필요해요.";
+"settings.scene.help.body" = "모든 장면에 필요한 공통 파일이에요. 내 Wallpaper Engine에서 가져와요. Steam 없이 쓰려면 Windows의 steamapps/common/wallpaper_engine/assets 폴더를 복사하세요.";
+"settings.scene.status.unset" = "아직 없어요. Steam에 로그인하면 장면을 처음 재생할 때 알아서 받아요.";
 "settings.scene.status.ready" = "Scene Engine assets 준비됨: %@";
 "settings.scene.status.incomplete" = "Scene Engine assets 폴더가 없거나 불완전합니다: %@";
 "settings.scene.status.envReady" = "WWB_SCENE_ENGINE_ASSETS_DIR 사용 중: %@";
@@ -448,7 +448,7 @@
 "playback.error.notPlayable" = "macOS에서 재생할 수 없는 배경화면이에요.";
 "playback.error.sceneUnsupported" = "아직 그릴 수 없는 기능을 쓰는 장면이에요.";
 "playback.error.sceneRender" = "장면을 그리지 못했어요.";
-"playback.error.sceneAssets" = "장면을 재생하려면 내 Wallpaper Engine의 assets 폴더가 필요해요. 설정에서 골라 주세요.";
+"playback.error.sceneAssets" = "장면을 재생하려면 내 Wallpaper Engine의 파일이 필요해요. Steam에 로그인하면 알아서 받아요.";
 "update.alert.failed" = "업데이트 확인 실패";
 "update.alert.available" = "새 업데이트";
 "update.alert.latest" = "최신 버전";
@@ -692,3 +692,10 @@
 "discover.own.friendItems" = "친구가 제작한 항목";
 "workshop.rateLimited.title" = "Steam이 잠시 로그인을 막고 있어요";
 "workshop.error.rateLimited" = "로그인을 짧은 시간에 여러 번 하면 그래요. 30분 뒤 자동으로 다시 연결할게요.";
+
+/* Scene files from the account's own Wallpaper Engine */
+"workshop.working.assets" = "Steam에서 장면 파일을 받는 중…";
+"workshop.assets.ready" = "장면 파일을 다 받았어요.";
+"workshop.error.assets" = "장면 파일을 받지 못했어요. 설정에서 다시 받거나 내 assets 폴더를 골라 주세요.";
+"workshop.error.assets.access" = "이 Steam 계정에는 Wallpaper Engine이 없어서 장면 파일을 받을 수 없어요.";
+"settings.scene.steam" = "Steam에서 받기";

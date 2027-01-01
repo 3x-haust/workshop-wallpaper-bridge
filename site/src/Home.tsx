@@ -136,19 +136,32 @@ function Spaces() {
       body: (
         <div className="desk-grid">
           <div className="desk-head">
-            <h2>{L("폴더 두 개만 복사해 오면 돼요.", "Copy two folders over. That’s the setup.")}</h2>
+            <h2>{L("Steam에 로그인하고 고르면 끝이에요.", "Sign in to Steam, pick one. Done.")}</h2>
             <p>
               {L(
-                "원본 폴더는 건드리지 않아요. 앱이 맥 안에 사본을 따로 만들어서 틀어요.",
-                "Your copied folder stays untouched. The app keeps its own copy on your Mac and plays that.",
+                "Steam에서 Wallpaper Engine을 산 계정이면 돼요. 윈도우 컴퓨터는 없어도 돼요.",
+                "You need a Steam account that owns Wallpaper Engine. You don't need a Windows PC.",
               )}
             </p>
           </div>
           <div className="wins">
-            <Win title={L("1  윈도우에서 복사해요", "1  Copy from Windows")}>
-              <p>{L("스팀 폴더 안에 있는 두 개를 맥으로 옮겨요.", "Two folders inside Steam go to your Mac.")}</p>
+            <Win title={L("1  Steam에 로그인해요", "1  Sign in to Steam")}>
+              <p>
+                {L(
+                  "창작마당 탭에서 QR 코드나 계정으로 로그인해요. 한 번만 하면 다음부터는 알아서 이어져요.",
+                  "Open the Workshop tab and use a QR code or your account. Once is enough, it stays signed in.",
+                )}
+              </p>
+            </Win>
+            <Win title={L("2  배경화면을 골라요", "2  Pick a wallpaper")}>
+              <p>
+                {L(
+                  "마음에 드는 걸 누르고 다운로드 후 적용을 누르면 바로 바탕화면이 돼요.",
+                  "Click one you like, hit Download & Apply, and it's your desktop.",
+                )}
+              </p>
               <div className="path">
-                <span className="tag">{L("배경화면", "Wallpapers")}</span>
+                <span className="tag">{L("윈도우에서 쓰던 걸 가져오려면 이 폴더를 복사해요", "Bringing yours from Windows? Copy this folder")}</span>
                 <code>
                   steamapps/
                   <wbr />
@@ -159,37 +172,12 @@ function Spaces() {
                   431960
                 </code>
               </div>
-              <div className="path">
-                <span className="tag">{L("씬 배경화면을 쓸 때만", "Only for scene wallpapers")}</span>
-                <code>
-                  steamapps/
-                  <wbr />
-                  common/
-                  <wbr />
-                  wallpaper_engine/
-                  <wbr />
-                  assets
-                </code>
-              </div>
             </Win>
-            <Win title={L("2  Scan을 눌러요", "2  Hit Scan")}>
+            <Win title={L("3  씬에 필요한 파일도 알아서 받아요", "3  Scenes sort themselves out")}>
               <p>
                 {L(
-                  "내 배경화면에서 431960 폴더를 고르고 Scan을 눌러요. 쓰고 싶은 걸 골라 Import Selected를 누르면 끝이에요.",
-                  "In My Wallpapers, choose the 431960 folder and hit Scan. Tick the ones you want and click Import Selected.",
-                )}
-              </p>
-              <div className="flow" aria-hidden="true">
-                <span className="mbtn">Browse…</span>
-                <span className="mbtn">Scan</span>
-                <span className="mbtn mbtn-blue">Import Selected</span>
-              </div>
-            </Win>
-            <Win title={L("3  누르면 바로 바탕화면이에요", "3  Click one, it's your desktop")}>
-              <p>
-                {L(
-                  "씬은 처음 틀 때만 영상으로 만드느라 조금 기다려요. 다음부터는 바로 나와요.",
-                  "A scene takes a moment the first time while it's turned into video. After that it starts right away.",
+                  "씬을 처음 틀 때 필요한 파일을 내 Wallpaper Engine에서 한 번 받아 와요. 80MB쯤이에요.",
+                  "The first scene also gets the shared files it needs from your own Wallpaper Engine. About 80 MB, once.",
                 )}
               </p>
               <RenderProgress />
@@ -218,8 +206,8 @@ function Spaces() {
                   [
                     ["scene.pkg"],
                     [
-                      "간단한 씬은 시계 같은 스크립트까지 그 자리에서 돌려요. 복잡한 씬은 영상으로 만들어서 틀어요.",
-                      "Simple scenes run their scripts, like clocks, live. Complex scenes are rendered to video and played.",
+                      "파티클, 조명, 3D, 시계 같은 스크립트까지 실시간으로 그려요.",
+                      "Drawn live, with particles, lights, 3D and scripts like clocks.",
                     ],
                   ],
                 ].map(([exts, d], i) => (
@@ -235,18 +223,18 @@ function Spaces() {
               </ul>
             </Win>
             <Win title="scene.pkg" className="win-loop">
-              <h3>{L("씬이 다시 처음으로 돌아가도 티가 안 나요.", "You won't see where a scene loops.")}</h3>
+              <h3>{L("씬은 영상이 아니라 실시간으로 그려요.", "Scenes are drawn live, not played from a video.")}</h3>
               <p>
                 {L(
-                  "처음 틀 때 20초짜리 영상으로 만들어 두는데, 끝 1.2초를 처음 1.2초에 겹쳐서 이어요. 만든 영상은 저장해 두고, scene.pkg가 바뀌면 새로 만들어요.",
-                  "The first time, a scene becomes a 20-second video whose last 1.2 seconds blend into its first. It's saved, and made again only if scene.pkg changes.",
+                  "마우스를 움직이면 따라 움직이고, 음악에도 반응해요. 영상만 틀 수 있는 잠금 화면에는 20초짜리를 만들어서 이어 틀어요.",
+                  "They follow your mouse and react to music. The lock screen can only play films, so it gets a 20-second loop.",
                 )}
               </p>
               <LoopBar />
               <p className="note">
                 {L(
-                  "윈도우 Wallpaper Engine과 똑같지는 않아요. 파티클이나 셰이더 효과가 많은 씬은 다르게 보일 수 있어요.",
-                  "It isn't the Windows app. Scenes heavy on particles or shader effects can look different.",
+                  "윈도우 앱과 비교하며 맞췄지만, 드물게 쓰이는 파티클이나 스크립트는 다르게 보일 수 있어요.",
+                  "It was matched against the Windows app, but rare particle or script features can still look different.",
                 )}
               </p>
             </Win>
@@ -517,15 +505,15 @@ export function WallpaperHome() {
               [
                 ["Wallpaper Engine이 있어야 하나요?", "Do I need Wallpaper Engine?"],
                 [
-                  "창작마당 배경화면을 쓰려면 있어야 해요. 배경화면과 씬 에셋은 내가 가진 윈도우 Wallpaper Engine에서 복사해 오고, 이 앱은 에셋을 받아 오지도 나눠 주지도 않아요. 가진 영상만 쓸 거면 없어도 돼요.",
-                  "For Workshop wallpapers, yes. They and the scene assets come from your own copy on Windows, and the app never downloads or ships them. If you only want to use your own videos, you don't need it.",
+                  "창작마당 배경화면을 쓰려면 Steam에서 사야 해요. 배경화면과 씬 파일은 내 Steam 계정으로 직접 받고, 앱에는 들어 있지 않아요. 가진 영상만 쓸 거면 없어도 돼요.",
+                  "For Workshop wallpapers, yes, you need to own it on Steam. Wallpapers and scene files come from Steam through your own account, and the app doesn't include them. If you only want to use your own videos, you don't need it.",
                 ],
               ],
               [
                 ["모든 배경화면이 되나요?", "Does every wallpaper work?"],
                 [
-                  "아니요. 영상, 웹, 그림은 대부분 돼요. 씬은 확실히 되는 것만 지원해서, 효과가 복잡하면 다르게 보이거나 미리보기 그림으로 남을 수 있어요.",
-                  "No. Most video, web and image wallpapers do. Scenes are supported carefully, so complex effects can look different or stay as the preview picture.",
+                  "거의 다 돼요. 드물게 쓰이는 효과나 스크립트가 있는 씬은 다르게 보일 수 있고, 윈도우 프로그램 형식(.exe)은 안 돼요.",
+                  "Most do. A scene with a rare effect or script can look different, and wallpapers that are Windows programs (.exe) don't run.",
                 ],
               ],
               [
@@ -540,10 +528,10 @@ export function WallpaperHome() {
                 ["돼요. 폴더를 스캔하는 대신 Add Video File을 누르면 돼요.", "Yes. Click Add Video File instead of scanning a folder."],
               ],
               [
-                ["Steam에서 바로 받을 수는 없나요?", "Can it download from Steam directly?"],
+                ["Steam에서 바로 받을 수 있나요?", "Can it download from Steam directly?"],
                 [
-                  "Steam에 로그인해서 창작마당을 찾고 받는 기능을 만들고 있어요. 아직 공개 버전에 들어간다고 약속하지는 않아요.",
-                  "Signing in to Steam to find and download Workshop items is being built. It isn't promised for the public release yet.",
+                  "돼요. Steam에 로그인하면 앱 안에서 창작마당을 찾고 바로 받을 수 있어요.",
+                  "Yes. Sign in to Steam and you can browse the Workshop and download right in the app.",
                 ],
               ],
               [
@@ -716,9 +704,6 @@ const Root = styled.div`
   .path { display: grid; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--sunk); }
   .path .tag { font-size: 12px; font-weight: 600; color: var(--ink-2); }
   .path code { font-size: 12.5px; overflow-wrap: anywhere; }
-  .flow { display: flex; flex-wrap: wrap; gap: 6px; }
-  .mbtn { padding: 4px 11px; border-radius: 6px; background: var(--page); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 1px rgb(0 0 0 / 0.08); font: 500 13px var(--sf); }
-  .mbtn-blue { background: #2f6fe4; color: #fff; box-shadow: none; }
   .formats li { display: grid; gap: 6px; padding: 12px 0; border-bottom: 0.5px solid var(--line); }
   .formats li:first-child { padding-top: 0; }
   .formats li:last-child { border-bottom: 0; padding-bottom: 0; }

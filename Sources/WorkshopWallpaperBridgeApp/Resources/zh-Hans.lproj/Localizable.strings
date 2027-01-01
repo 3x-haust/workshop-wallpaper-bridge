@@ -280,8 +280,8 @@
 "settings.scene.choose" = "选择资源文件夹…";
 "settings.scene.choose.message" = "请选择 Wallpaper Engine assets 文件夹中的内容。";
 "settings.scene.reset" = "重置";
-"settings.scene.help.body" = "请复制 Windows 安装目录 steamapps/common/wallpaper_engine/assets 中的内容。";
-"settings.scene.status.unset" = "尚未选择。播放场景需要您自己的 Wallpaper Engine 的 assets 文件夹。";
+"settings.scene.help.body" = "所有场景都需要的公共文件，来自您自己的 Wallpaper Engine。不使用 Steam 时，请从 Windows 安装目录复制 steamapps/common/wallpaper_engine/assets。";
+"settings.scene.status.unset" = "尚未获取。登录 Steam 后，首次播放场景时会自动获取。";
 "settings.scene.status.ready" = "场景引擎资源已就绪：%@";
 "settings.scene.status.incomplete" = "场景引擎资源文件夹缺失或不完整：%@";
 "settings.scene.status.envReady" = "正在使用 WWB_SCENE_ENGINE_ASSETS_DIR：%@";
@@ -448,7 +448,7 @@
 "playback.error.notPlayable" = "此壁纸无法在 macOS 上播放。";
 "playback.error.sceneUnsupported" = "此场景使用了应用尚无法绘制的功能。";
 "playback.error.sceneRender" = "无法绘制此场景。";
-"playback.error.sceneAssets" = "播放场景需要您自己的 Wallpaper Engine 的 assets 文件夹。请在设置中选择。";
+"playback.error.sceneAssets" = "播放场景需要您自己的 Wallpaper Engine 中的文件。登录 Steam 后，应用会自动获取。";
 "update.alert.failed" = "检查更新失败";
 "update.alert.available" = "有可用更新";
 "update.alert.latest" = "已是最新版本";
@@ -692,3 +692,10 @@
 "discover.own.friendItems" = "好友制作的内容";
 "workshop.rateLimited.title" = "Steam 暂时限制登录";
 "workshop.error.rateLimited" = "短时间内多次登录时会出现这种情况。应用将在 30 分钟后自动重新连接。";
+
+/* Scene files from the account's own Wallpaper Engine */
+"workshop.working.assets" = "正在从 Steam 获取场景文件…";
+"workshop.assets.ready" = "场景文件已就绪。";
+"workshop.error.assets" = "无法下载场景文件。请在设置中重试，或选择您自己的 assets 文件夹。";
+"workshop.error.assets.access" = "此 Steam 账号没有 Wallpaper Engine，因此无法下载场景文件。";
+"settings.scene.steam" = "从 Steam 获取";

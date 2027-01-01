@@ -32,7 +32,7 @@ struct WorkshopTabView: View {
             if !workshop.items.isEmpty { pagination }
         }
         .padding(.top, 9)
-        .task(id: workshop.isAuthenticated) {
+        .task(id: workshop.isAuthenticated && workshop.operation != "assets") {
             if workshop.isAuthenticated, workshop.items.isEmpty, !workshop.isBusy { workshop.search() }
         }
     }
@@ -69,7 +69,7 @@ struct WorkshopTabView: View {
             WorkshopWelcome(model: model, workshop: workshop, showsAccount: $showsAccount)
         } else if workshop.items.isEmpty {
             Group {
-                if workshop.operation == "search" {
+                if workshop.operation == "search" || workshop.operation == "assets" {
                     ProgressView()
                 } else {
                     BrowserEmptyState(symbol: .search, title: model.L("workshop.browser.noResults"), message: model.L("workshop.browser.trySearch"))
