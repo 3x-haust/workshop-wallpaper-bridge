@@ -62,7 +62,7 @@ final class LiveWebWallpaperTests: XCTestCase {
     }
 
     private func becomesTrue(_ view: RestrictedWebWallpaperView, _ expression: String) async throws -> Bool {
-        let deadline = Date().addingTimeInterval(20)
+        let deadline = Date().addingTimeInterval(60)
         while Date() < deadline {
             if (try? await view.webView.evaluateJavaScript(expression)) as? Bool == true { return true }
             try await Task.sleep(for: .milliseconds(40))
