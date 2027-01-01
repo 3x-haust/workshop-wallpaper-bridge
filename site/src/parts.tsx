@@ -183,7 +183,7 @@ export function RenderProgress() {
     <Progress ref={ref}>
       <div className="row">
         <span className="dot" data-done={done ? "" : undefined} />
-        <span className="label">{done ? L("다 됐어요. 다음부터 바로 틀어요.", "Done. Next time it starts right away.") : `Rendering scene to video… ${pct}%`}</span>
+        <span className="label">{done ? L("다 됐어요. 다음부터 바로 틀어요.", "Done. Next time it starts right away.") : `${L("Steam에서 장면 파일을 받는 중…", "Getting scene files from Steam…")} ${pct}%`}</span>
       </div>
       <div className="track">
         <div className="fill" style={{ width: `${pct}%` }} />
@@ -194,6 +194,7 @@ export function RenderProgress() {
 
 const Progress = styled.div`
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px 16px;
   border-radius: 12px;

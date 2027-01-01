@@ -280,8 +280,8 @@
 "settings.scene.choose" = "Choose Assets Folder...";
 "settings.scene.choose.message" = "Choose the Wallpaper Engine assets folder contents.";
 "settings.scene.reset" = "Reset";
-"settings.scene.help.body" = "Copy the contents of steamapps/common/wallpaper_engine/assets from your Windows install.";
-"settings.scene.status.unset" = "Not chosen yet. Scenes need the assets folder of your own Wallpaper Engine.";
+"settings.scene.help.body" = "Shared files every scene needs, from your own Wallpaper Engine. Without Steam, copy steamapps/common/wallpaper_engine/assets from your Windows install.";
+"settings.scene.status.unset" = "Not here yet. Sign in to Steam and the first scene you play brings them.";
 "settings.scene.status.ready" = "Scene Engine assets ready: %@";
 "settings.scene.status.incomplete" = "Scene Engine assets folder is missing or incomplete: %@";
 "settings.scene.status.envReady" = "Using WWB_SCENE_ENGINE_ASSETS_DIR: %@";
@@ -448,7 +448,7 @@
 "playback.error.notPlayable" = "This wallpaper does not play on macOS.";
 "playback.error.sceneUnsupported" = "This scene uses features the app cannot draw yet.";
 "playback.error.sceneRender" = "The scene could not be drawn.";
-"playback.error.sceneAssets" = "Scenes need the assets folder of your own Wallpaper Engine. Choose it in Settings.";
+"playback.error.sceneAssets" = "Scenes need files from your own Wallpaper Engine. Sign in to Steam and the app gets them by itself.";
 "update.alert.failed" = "Update Check Failed";
 "update.alert.available" = "Update Available";
 "update.alert.latest" = "Up to Date";
@@ -692,3 +692,10 @@
 "discover.own.friendItems" = "Made by Friends";
 "workshop.rateLimited.title" = "Steam is pausing sign-ins";
 "workshop.error.rateLimited" = "This happens after many sign-ins in a short time. The app reconnects by itself in 30 minutes.";
+
+/* Scene files from the account's own Wallpaper Engine */
+"workshop.working.assets" = "Getting scene files from Steam…";
+"workshop.assets.ready" = "Scene files are ready.";
+"workshop.error.assets" = "The scene files could not be downloaded. Try again in Settings, or choose your own assets folder there.";
+"workshop.error.assets.access" = "This Steam account does not own Wallpaper Engine, so the scene files cannot be downloaded.";
+"settings.scene.steam" = "Get from Steam";

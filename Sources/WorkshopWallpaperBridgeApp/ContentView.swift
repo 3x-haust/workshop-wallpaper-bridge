@@ -335,7 +335,7 @@ private struct BrowserStatusStrip: View {
             let fraction = min(max(value, 0), 1)
             ProgressView(value: fraction).frame(width: 160)
             Text(fraction, format: .percent.precision(.fractionLength(0))).font(.browser(12.6))
-        } else if workshop.operation == "download" {
+        } else if workshop.operation == "download" || workshop.operation == "assets" {
             if workshop.totalBytes > 0 {
                 ProgressView(value: Double(min(workshop.completedBytes, workshop.totalBytes)), total: Double(workshop.totalBytes))
                     .frame(width: 160)

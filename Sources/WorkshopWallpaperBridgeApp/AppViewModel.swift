@@ -430,6 +430,11 @@ final class AppViewModel: ObservableObject {
     private var systemWallpaperSyncAgain = false
     private var playlistTimer: Timer?
     private(set) var applicationIntentID = UUID()
+    /// The last scene played while the shared files of Wallpaper Engine were missing.
+    private var sceneWithoutAssets: (asset: WallpaperAsset, displays: Set<String>, intent: UUID)?
+    private var sceneAssetsIntentID: UUID?
+    /// Just asked for and not received; the play that follows does not ask again.
+    private var sceneAssetsRefusedID: String?
     private var requestedPlayback: [String: (asset: WallpaperAsset, requestID: UUID)] = [:]
 
     @discardableResult
@@ -695,9 +700,7 @@ extension AppViewModel {
             status = String(format: L("settings.scene.status.copyFailed"), error.localizedDescription)
             return
         }
-        sceneAssetsDirectory = localURL.path
-        userDefaults.set(sceneAssetsDirectory, forKey: PreferenceKey.sceneEngineAssetsDirectory)
-        SceneEngineRendererConfiguration.overrideAssetsPath = sceneAssetsDirectory
+        useSceneAssets(at: localURL)
         status = L("settings.scene.status.copied")
     }
 
@@ -708,7 +711,32 @@ extension AppViewModel {
         status = L("settings.scene.status.reset")
     }
 
-    private func copySceneAssetsToDefaultLocation(from sourceURL: URL) throws -> URL {
+    /// Takes over the files a signed-in account downloaded for itself, then shows what waited for them.
+    func installSceneAssets(from downloadedURL: URL) throws {
+        guard SceneEngineRendererConfiguration.isValidAssetsDirectory(downloadedURL) else { throw CocoaError(.fileReadCorruptFile) }
+        useSceneAssets(at: try copySceneAssetsToDefaultLocation(from: downloadedURL, moving: true))
+        wallpaperPlayer.reloadScenes()
+        guard let (asset, ids, intent) = sceneWithoutAssets, intent == applicationIntentID else { return }
+        sceneWithoutAssets = nil
+        let missing = ids.filter { displayAssignments[$0]?.assetID != asset.id || displayAssignments[$0]?.isPlaying != true }
+        guard !missing.isEmpty else { return }
+        do { try applyWallpaper(asset, on: missing) } catch { fail(error) }
+    }
+
+    var needsSceneAssets: Bool { sceneWithoutAssets.map { $0.intent != sceneAssetsIntentID } ?? false }
+
+    /// Asked once for each scene somebody plays, so that a refusal is not repeated by itself.
+    func sceneAssetsWereRequested() { sceneAssetsIntentID = applicationIntentID }
+
+    func sceneAssetsWereRefused(for assetID: String) { sceneAssetsRefusedID = assetID }
+
+    private func useSceneAssets(at localURL: URL) {
+        sceneAssetsDirectory = localURL.path
+        userDefaults.set(sceneAssetsDirectory, forKey: PreferenceKey.sceneEngineAssetsDirectory)
+        SceneEngineRendererConfiguration.overrideAssetsPath = sceneAssetsDirectory
+    }
+
+    private func copySceneAssetsToDefaultLocation(from sourceURL: URL, moving: Bool = false) throws -> URL {
         guard let destinationURL = SceneEngineRendererConfiguration.defaultAssetsDirectoryURL() else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -725,7 +753,7 @@ extension AppViewModel {
             path: ".wallpaper-engine-assets-\(UUID().uuidString)",
             directoryHint: .isDirectory
         )
-        try fileManager.copyItem(at: sourceURL, to: tempURL)
+        if moving { try fileManager.moveItem(at: sourceURL, to: tempURL) } else { try fileManager.copyItem(at: sourceURL, to: tempURL) }
         do {
             if fileManager.fileExists(atPath: destinationURL.path) {
                 try fileManager.removeItem(at: destinationURL)
@@ -1527,6 +1555,12 @@ extension AppViewModel {
     ) throws {
         guard !ids.isEmpty else { throw PlaybackError.noScreens }
         let intent = applicationIntentID
+        if asset.kind == .scene, SceneEngineRendererConfiguration.assetsDirectoryURL() == nil {
+            sceneWithoutAssets = (asset, ids, intent)
+            if sceneAssetsRefusedID == asset.id { sceneAssetsIntentID = intent }
+            sceneAssetsRefusedID = nil
+            activeWorkshop?.fetchNeededSceneAssets()
+        }
         let requestID = UUID()
         let modes = Dictionary(uniqueKeysWithValues: ids.map { ($0, mode ?? displayMode(of: asset, on: $0)) })
         let earlierModes = ids.reduce(into: [:]) { $0[$1] = displayAssignments[$1]?.displayMode }

@@ -5,6 +5,7 @@ private enum SettingsPage: String, CaseIterable { case performance, general, abo
 
 struct SettingsTabView: View {
     @ObservedObject var model: AppViewModel
+    @ObservedObject private var workshop: WorkshopViewModel
     @ObservedObject private var audioAnalysis = SystemAudioAnalysis.shared
     @ObservedObject private var hearing = DesktopObserver.hearing
     @ObservedObject private var musicMetadata = MusicMetadataSource.shared
@@ -19,6 +20,7 @@ struct SettingsTabView: View {
 
     init(model: AppViewModel, onClose: @escaping () -> Void) {
         self.model = model
+        workshop = model.workshop
         self.onClose = onClose
         _draft = State(initialValue: model.engineSettings)
     }
@@ -178,20 +180,35 @@ struct SettingsTabView: View {
         BrowserFieldset(title: model.L("settings.scenes"), symbol: .tools) {
             check("settings.liveScenes.toggle", $draft.prefersLiveScenes, help: "settings.liveScenes.help")
             row("settings.scene.title", help: "settings.scene.help.body") {
-                HStack(spacing: 6) {
-                    button("settings.scene.choose") { model.chooseSceneAssetsFolder() }
-                    if !model.sceneAssetsDirectory.isEmpty {
-                        Button(model.L("settings.scene.reset")) { model.clearSceneAssetsFolder() }.buttonStyle(BrowserButtonStyle())
-                    }
-                }
+                if workshop.isAuthenticated {
+                    button("settings.scene.steam") { workshop.fetchSceneAssets() }.disabled(workshop.isBusy)
+                } else { sceneAssetsFolder }
             }
-            notice(model.sceneAssetsStatus).textSelection(.enabled)
+            if workshop.isAuthenticated { row(nil) { sceneAssetsFolder } }
+            notice(assetsStatus).textSelection(.enabled)
         }
         BrowserFieldset(title: model.L("settings.reset"), symbol: .warning) {
             row("settings.reset.configuration") {
                 Button(model.L("settings.reset")) { asksToReset = true }.buttonStyle(BrowserButtonStyle(kind: .destructive, fills: true))
             }
         }
+    }
+
+    private var sceneAssetsFolder: some View {
+        HStack(spacing: 6) {
+            Button(model.L("settings.scene.choose")) { model.chooseSceneAssetsFolder() }
+                .buttonStyle(BrowserButtonStyle(kind: workshop.isAuthenticated ? .secondary : .primary, fills: true))
+            if !model.sceneAssetsDirectory.isEmpty {
+                Button(model.L("settings.scene.reset")) { model.clearSceneAssetsFolder() }.buttonStyle(BrowserButtonStyle())
+            }
+        }
+    }
+
+    private var assetsStatus: String {
+        if workshop.operation == "assets" {
+            return model.L("workshop.working.assets") + " \(WorkshopInspector.byteCount(workshop.completedBytes)) / \(WorkshopInspector.byteCount(workshop.totalBytes))"
+        }
+        return workshop.statusKey.hasPrefix("workshop.error.assets") ? model.L(workshop.statusKey) : model.sceneAssetsStatus
     }
 
     private var about: some View {

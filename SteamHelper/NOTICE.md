@@ -36,6 +36,8 @@ redistributing the helper.
 - Uses SteamKit authentication, Unified PublishedFile search/details, and
   DepotDownloader's existing CDN manifest/chunk/download algorithm. App ID is
   fixed to 431960. Access refusals are errors, never bypassed.
+- `assets` downloads the shared scene files of Wallpaper Engine itself, without
+  the editor's models, for an account that owns it. None are shipped here.
 - Credentials use only the explicit app-owned `credentials.json`, with a 0700
   directory, atomic 0600 file creation/replacement, and surfaced storage errors.
   Authentication directory creation and download-root opening reject symlinks

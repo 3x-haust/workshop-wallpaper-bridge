@@ -52,6 +52,12 @@ The app checks GitHub Releases for updates automatically when **Auto-check Updat
 
 ## Use It
 
+With Steam, if your account owns Wallpaper Engine:
+
+1. Choose **Change wallpaper** from the menu bar icon and open **Workshop**.
+2. Sign in with the Steam account button at the top right.
+3. Pick a wallpaper and click **Download & Apply**. The first scene also brings the shared files scenes need, about 80 MB, once.
+
 For locally copied Wallpaper Engine projects:
 
 1. On Windows, locate the Workshop folder:
@@ -125,9 +131,9 @@ Imported files are stored in:
 ~/Library/Application Support/WorkshopWallpaperBridge
 ```
 
-### Steam Workshop (In Development)
+### Steam Workshop
 
-Steam integration is in development; the packaged login-to-playback flow is not yet verified, and inclusion in the latest public release is not implied.
+This is not an official client, and Steam may change how it answers.
 
 1. Open **Workshop** and use the Steam account control to sign in with a QR code or your Steam account and Steam Guard. Access is limited to what that account is authorized to retrieve for Wallpaper Engine (App ID `431960`).
 2. Browse thumbnails, search, and sort by popularity, date or rating. **Filters** includes age rating, type, genre, resolution, and features such as Approved and Audio responsive. Each tag can be included, excluded, or left unrestricted. The default requires Everyone and excludes Questionable and Mature; resetting restores this default. Settings are remembered across launches. Tags can be inaccurate; Steam Community content preferences remain separate. Use the numbered page buttons to jump between results; the current page is highlighted, and a successful page change returns the list to the top. Select an item for its preview and details. Reopening an item on the current results page reuses its successfully loaded details without another server wait. Starting a search, changing pages or filters, or signing in again refreshes this in-memory cache. Compatibility notes are available in the preview help; support badges and issues remain visible.
@@ -136,7 +142,7 @@ Steam integration is in development; the packaged login-to-playback flow is not 
 5. **Download & Apply** includes library import and any required scene rendering before application. Fresh rendered caches are reused on subsequent applications. Preparation progress, errors, cancellation, and retry remain visible in Workshop, including the detail sheet in narrow windows, rather than a separate window-wide status bar. Use **Pause** in the menu bar menu to hold the wallpaper. A scene-rendering failure is reported separately from a download failure; the saved library copy and previous wallpaper are retained. Cancelling preparation prevents application; an already-running shared renderer may finish caching, and deletion stays unavailable until it finishes. If that item ID already exists, the app links/selects the existing library copy rather than overwriting it.
 6. Selecting a supported installed item applies it directly. Unsupported items remain available for inspection; use **Installed** for additional conversion. Preparing a replacement preserves the previous wallpaper until the new content is ready. The support limits below still apply.
 
-**Download success is not playback success.** Unsupported formats, scene features, or missing engine assets can still prevent playback or leave a preview visible. This integration does not promise official Wallpaper Engine compatibility or expand the scene support boundary.
+**Download success is not playback success.** Unsupported formats, scene features, or missing scene files can still prevent playback or leave a preview visible. This integration does not promise official Wallpaper Engine compatibility or expand the scene support boundary.
 
 Downloads are stored separately from imported library copies:
 
@@ -168,9 +174,9 @@ The Steam helper is a separate GPL component based on [SteamRE/DepotDownloader 3
 | `.webm`, `.mkv`, `.avi` video | Converts locally with `ffmpeg`, then plays |
 | `index.html` web wallpaper | Local WebView with mouse interaction, WebGL, initial user settings and system-audio callbacks |
 | `.jpg`, `.png`, `.gif`, `.heic` image | Displays as a static desktop layer |
-| `scene.pkg` or unpacked `scene.json` scene wallpaper | Most scenes are drawn live by the built-in engine once your own Wallpaper Engine `assets` folder is chosen. Scenes it cannot draw fall back to a rendered video, a basic native view or the preview. |
+| `scene.pkg` or unpacked `scene.json` scene wallpaper | Most scenes are drawn live by the built-in engine with the shared files of your own Wallpaper Engine, which the app gets from Steam once you sign in. Scenes it cannot draw fall back to a rendered video, a basic native view or the preview. |
 
-Scene support is not complete. The built-in engine draws 2D and 3D scenes, models, puppet-warp characters, lights with their shadows and glow, and camera paths. HDR bloom is drawn when Post-processing is set to Ultra in Settings, as in Wallpaper Engine. The engine reads the shaders from your own Wallpaper Engine `assets` folder, so copy that folder again after Wallpaper Engine updates to get its newest look. Rare particle or script features can still look different. Supported scripts are listed in [Live SceneScript playback](docs/scenescript-compatibility.md); full Windows engine compatibility is not promised.
+Scene support is not complete. The built-in engine draws 2D and 3D scenes, models, puppet-warp characters, lights with their shadows and glow, and camera paths. HDR bloom is drawn when Post-processing is set to Ultra in Settings, as in Wallpaper Engine. The engine reads the shaders from your own Wallpaper Engine `assets` folder, so click **Get from Steam** in Settings (or copy the folder again) after Wallpaper Engine updates to get its newest look. Rare particle or script features can still look different. Supported scripts are listed in [Live SceneScript playback](docs/scenescript-compatibility.md); full Windows engine compatibility is not promised.
 
 Choose **Play & Interact** to play scene/web content with mouse and keyboard input. The interaction choice is remembered across launches; turn it off in the menu bar to access desktop icons. Web animations keep running when the desktop window is inactive, including cube startup sequences and element expansion. Online information requested by a click can be opened with **Open … in browser**; web wallpapers can load online resources, as in Wallpaper Engine, but no local files outside their own folder. **React to system audio** enables local analysis after macOS capture permission and is independent of **Play wallpaper audio**. **Show music information** shows the title, artist, artwork and timeline of what plays on the Mac in any app that reports it to macOS, including YouTube in a browser, Music and Spotify. If macOS does not provide this, it reads Music or Spotify with Automation permission. See the [compatibility guide](docs/scenescript-compatibility.md) for setup and authored examples.
 
@@ -195,13 +201,14 @@ Choose **Play & Interact** to play scene/web content with mouse and keyboard inp
 
 `wwbctl attach-scene-video <asset-id> <video-file>` only stores a local reference cache for diagnostics/comparison and is unrelated to the automatic render-to-video cache.
 
-The render-to-video path requires the bundled renderer subprocess, its Homebrew runtime libraries (`brew install lz4 sdl2 ffmpeg glfw glew mpv freetype`), and the Wallpaper Engine runtime `assets` folder (copied by the user from their own Windows installation — Workshop Wallpaper Bridge does not download or ship these files):
+The render-to-video path requires the bundled renderer subprocess, its Homebrew runtime libraries (`brew install lz4 sdl2 ffmpeg glfw glew mpv freetype`), and the Wallpaper Engine runtime `assets` folder, like the built-in engine:
 
-- In the app: **Scene Engine Assets** -> **Choose Assets Folder...**, then select the copied `steamapps/common/wallpaper_engine/assets` contents folder.
+- While signed in to Steam, the app downloads it from Steam to your Mac the first time a scene needs it. Steam only hands it to accounts that own Wallpaper Engine. The models of the wallpaper editor are left out, which makes it about 80 MB instead of 400. **Get from Steam** under **Settings > General** gets it again.
+- Without Steam, copy `steamapps/common/wallpaper_engine/assets` from your own Windows installation and choose it in the same place.
 - For CLI/dev launches, `WWB_SCENE_ENGINE_ASSETS_DIR=/path/to/assets` overrides the app setting; otherwise the app checks `~/Library/Application Support/WorkshopWallpaperBridge/wallpaper-engine-assets`.
 - If rendering components are unavailable, the app uses a compatible cached video, a complete basic native scene, or the project preview, in that order.
 - Cached scene videos live under `~/Library/Application Support/WorkshopWallpaperBridge/SceneVideoCache/` and are rebuilt automatically when the source `scene.pkg` changes.
-- Authenticated Workshop downloads do not supply Wallpaper Engine runtime assets. This project does not redistribute creator assets or bundle Steam content; a renderer binary is a separate component with its own GPL source notice.
+- This project does not redistribute creator assets or bundle Steam content; a renderer binary is a separate component with its own GPL source notice.
 
 ### Native fallback renderer
 
@@ -290,7 +297,7 @@ Local packages include the external GPL scene renderer:
 
 The package never bundles Wallpaper Engine runtime assets:
 
-- Copy your own Windows Wallpaper Engine `steamapps/common/wallpaper_engine/assets` contents folder, then choose it in the app under **Scene Engine Assets** -> **Choose Assets Folder...**.
+- The app gets them from Steam with an account that owns Wallpaper Engine, or uses a copied folder, as described under How scene playback works.
 - `WWB_SCENE_ENGINE_ASSETS_DIR` still overrides the app setting for CLI/dev launches; the default fallback remains `~/Library/Application Support/WorkshopWallpaperBridge/wallpaper-engine-assets`.
 - `swift run wwbctl doctor` reports whether the renderer binary and required engine asset files are available.
 
@@ -364,7 +371,7 @@ Workshop Wallpaper Bridge keeps wallpaper playback and the imported library loca
 - It does not claim full `scene.pkg` runtime or official Wallpaper Engine compatibility. Downloading an item does not prove it can play.
 - It does not upload, share, or redistribute creator assets.
 - It does not modify the original copied Workshop folder.
-- It does not download or bundle Wallpaper Engine runtime `assets`; users supply their own as described above.
+- It does not bundle or share Wallpaper Engine runtime `assets`; each user gets them from Steam with an account that owns Wallpaper Engine, or copies their own.
 
 Workshop Wallpaper Bridge is not affiliated with Valve, Steam, or Wallpaper Engine. Wallpaper Engine is a trademark of its respective owner.
 
